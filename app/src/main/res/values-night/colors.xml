@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Palet kategori tema gelap - versi lebih terang dari colors.xml supaya
+         kontras cukup di atas permukaan gelap (lihat FormBuilder). -->
+    <color name="cat_1">#6FB1FF</color>
+    <color name="cat_2">#7ED9A0</color>
+    <color name="cat_3">#FFB47A</color>
+    <color name="cat_4">#C4A9FF</color>
+    <color name="cat_5">#FF9AA0</color>
+    <color name="cat_6">#7EEBDD</color>
+    <color name="cat_7">#FFD873</color>
+</resources>

@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Jaringan: routing OSRM, elevasi DEM, tile peta, dan kirim ke backend. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Simulasi real-time berjalan sebagai foreground service supaya tidak
+         dimatikan sistem saat layar padam. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Service ini terus-menerus mendorong lokasi tiruan selama sesi
+         berjalan - mendeklarasikannya sebagai tipe "location" (bukan cuma
+         dataSync) membuat Android 14+ memperlakukannya dengan aturan
+         eksekusi latar belakang yang dipakai untuk kerja lokasi berjalan
+         lama, bukan aturan dataSync yang lebih ketat/berbatas waktu. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- Sesi real-time bisa berjam-jam dan sering dijalankan sambil aplikasi
+         ditutup. Sebagian ROM tetap membekukan foreground service kecuali
+         aplikasinya dikecualikan dari optimasi baterai - izin ini yang membuat
+         dialog pengecualian bisa diminta langsung dari tab Sistem. -->
+    <uses-permission
+        android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
+        tools:ignore="BatteryLife" />
+
+    <!-- Panel kendali mengambang (Putar/Jeda/Hentikan) di atas aplikasi lain
+         selama simulasi berjalan. Opsional: hanya dipakai bila pengguna
+         mencentangnya di tab Sistem dan memberi izinnya. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!-- Lokasi tiruan tingkat sistem.
+         ACCESS_MOCK_LOCATION tidak diberikan lewat dialog izin biasa: yang
+         menentukan adalah pilihan pengguna di Opsi pengembang > "Pilih aplikasi
+         lokasi tiruan". Dideklarasikan di sini karena sebagian perangkat lama
+         masih memeriksanya. ACCESS_FINE_LOCATION tetap diminta saat runtime. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission
+        android:name="android.permission.ACCESS_MOCK_LOCATION"
+        tools:ignore="MockLocation,ProtectedPermissions" />
+
+    <!-- Menyiarkan detak jantung sebagai peripheral BLE Heart Rate Service. -->
+    <uses-permission android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <uses-feature
+        android:name="android.hardware.bluetooth_le"
+        android:required="false" />
+
+    <application
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
+        android:theme="@style/Theme.SimTrackLab">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- stopWithTask="false": menggeser aplikasi dari daftar aplikasi
+             terkini TIDAK menghentikan simulasi yang sedang berjalan. Itu
+             justru pemakaian normalnya - sesi real-time dijalankan sambil
+             aplikasi yang diuji berada di depan. -->
+        <service
+            android:name=".sim.SimulationService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="dataSync|location" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+</manifest>

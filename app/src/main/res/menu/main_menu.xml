@@ -1,0 +1,13 @@
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/action_status"
+        android:title=""
+        app:showAsAction="always"
+        app:actionLayout="@layout/toolbar_status_indicator" />
+    <item
+        android:id="@+id/action_tab_lock"
+        android:icon="@drawable/ic_tab_unlock"
+        android:title="@string/action_tab_lock"
+        app:showAsAction="always" />
+</menu>

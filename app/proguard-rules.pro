@@ -1,0 +1,2 @@
+-keep class com.alimoto.simtracklab.model.** { *; }
+-keep class com.alimoto.simtracklab.engine.** { *; }

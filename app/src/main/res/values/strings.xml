@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SimTrack Lab</string>
+    <string name="app_subtitle">Generator aktivitas sintetis</string>
+    <string name="action_tab_lock">Kunci tab</string>
+    <string name="tab_locked_toast">Tab terkunci - geser peta/slider tidak akan berpindah tab.</string>
+    <string name="tab_unlocked_toast">Tab tidak terkunci - geser layar bisa berpindah tab.</string>
+
+    <!-- Tombol mengambang: hanya kendali tampilan peta yang tersisa mengambang -->
+    <string name="fab_refresh_map">Muat ulang ubin peta</string>
+    <string name="fab_my_location">Ke lokasi saya</string>
+    <string name="fab_map_mode">Ganti mode tampilan peta</string>
+
+    <!-- Baris aksi bawah: label pendek, muat dua baris di 1/5 lebar layar -->
+    <string name="act_follow_road">Ikuti jalan</string>
+    <string name="act_freehand">Gambar bebas</string>
+    <string name="act_freehand_active">Selesai gambar</string>
+    <string name="act_undo">Undo</string>
+    <string name="act_clear">Kosongkan</string>
+    <string name="act_outback">Pulang-pergi</string>
+    <string name="act_use_route">Pakai jalur</string>
+
+    <string name="act_generate">Generate</string>
+    <string name="act_play_realtime">Putar</string>
+    <string name="act_pause">Jeda</string>
+    <string name="act_resume">Lanjutkan</string>
+    <string name="act_stop">Hentikan</string>
+
+    <string name="act_mock_here">Lokasi saya</string>
+    <string name="act_mock_start">Mulai kirim</string>
+    <string name="act_mock_stop">Hentikan</string>
+</resources>
