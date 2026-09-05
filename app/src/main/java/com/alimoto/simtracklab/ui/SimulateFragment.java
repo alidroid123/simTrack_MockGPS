@@ -420,13 +420,18 @@ public class SimulateFragment extends Fragment implements SimSession.Listener {
             eleSeries.add((float) s.elevationM);
             if (hrSeries.size() % 5 == 0) pushChart();
             int sec = (int) s.elapsedSec;
+            // Langkah kumulatif cuma berarti untuk aktivitas kaki - engine
+            // tidak pernah mengisinya untuk sepeda (lihat ActivitySimulator),
+            // jadi disembunyikan alih-alih menampilkan "0 langkah" terus.
+            boolean bike = cfg != null && cfg.activityType.isBike();
+            String steps = bike ? "" : String.format(Locale.US, "   %d langkah", s.steps);
             live.setText(String.format(Locale.US,
                     "%02d:%02d:%02d   %.2f km   %s /km%n"
-                  + "HR %d bpm   cad %d   %.0f W   %.0f kcal%n"
+                  + "HR %d bpm   cad %d   %.0f W   %.0f kcal%s%n"
                   + "grade %+.1f%%   akurasi %.0f m   %s   (%.0f%%)",
                     sec / 3600, (sec % 3600) / 60, sec % 60,
                     s.distanceM / 1000.0, pace(s.speedMs),
-                    s.heartRate, s.cadence, s.powerW, s.calories,
+                    s.heartRate, s.cadence, s.powerW, s.calories, steps,
                     s.gradePct, s.accuracyM,
                     s.moving ? (s.gpsFix ? "bergerak" : "sinyal hilang") : "berhenti",
                     progress * 100));

@@ -107,6 +107,7 @@ public class SimulationService extends Service implements SimSession.Listener {
     private static final String I_HR    = "❤";              // hati (detak)
     private static final String I_KCAL  = "🔥";        // api (kalori)
     private static final String I_GRADE = "⛰";              // gunung (gradien)
+    private static final String I_STEP  = "👟";        // sepatu (langkah)
     private static final String I_GPS   = "🛰";        // satelit (akurasi)
     private static final String I_MOVE  = "▶";              // bergerak
     private static final String I_HALT  = "⏸";              // berhenti
@@ -496,6 +497,9 @@ public class SimulationService extends Service implements SimSession.Listener {
                 I_HR, s.heartRate,
                 I_KCAL, s.calories,
                 I_GRADE, s.gradePct));
+        // Langkah kumulatif cuma berarti untuk aktivitas kaki - lihat catatan
+        // yang sama di SimulateFragment.onTick(), yang notifikasi ini tiru.
+        if (!bike) sb.append(String.format(Locale.US, "   %s %d", I_STEP, s.steps));
         sb.append(String.format(Locale.US, "%n%s %s   %s %s",
                 I_GPS, s.gpsFix ? String.format(Locale.US, "akurasi %.0f m", s.accuracyM)
                                 : "sinyal hilang",
