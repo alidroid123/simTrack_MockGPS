@@ -4,6 +4,7 @@ import android.Manifest;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.TypedValue;
@@ -44,7 +45,6 @@ import com.alimoto.simtracklab.ui.ServerFragment;
 import com.alimoto.simtracklab.ui.SimulateFragment;
 import com.alimoto.simtracklab.ui.SystemFragment;
 import com.google.android.material.tabs.TabLayout;
-import com.google.android.material.tabs.TabLayoutMediator;
 
 import org.osmdroid.config.Configuration;
 
@@ -54,20 +54,66 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends AppCompatActivity implements SimSession.Listener {
 
+    /**
+     * Urutan halaman ViewPager2. Sengaja dikelompokkan berdasarkan kapan
+     * dipakai, bukan urutan historis penambahan fitur: tiga halaman persiapan
+     * dulu, lalu keluarannya, lalu urusan perangkat, terakhir integrasi.
+     * Anggota satu kelompok WAJIB bersebelahan - lihat {@link #GROUPS}.
+     */
     private static final String[] TITLES = {
-            "Peta", "Atlet", "Simulasi", "Sistem", "Hasil", "Server", "Mock Lokasi", "Log"
+            "Peta", "Atlet", "Simulasi",   // Siapkan
+            "Hasil", "Log",                // Hasil
+            "Mock Lokasi", "Sistem",       // Perangkat
+            "Server",                      // Server
     };
     private static final int[] TAB_ICONS = {
             R.drawable.ic_place, R.drawable.ic_person, R.drawable.ic_play,
-            R.drawable.ic_tune, R.drawable.ic_bar_chart, R.drawable.ic_cloud,
-            R.drawable.ic_my_location, R.drawable.ic_save,
+            R.drawable.ic_bar_chart, R.drawable.ic_save,
+            R.drawable.ic_my_location, R.drawable.ic_tune,
+            R.drawable.ic_cloud,
     };
+
+    /**
+     * Satu kelompok fungsi di baris tab paling atas. Delapan tab sejajar
+     * membuat tiga tab terakhir selalu terpotong di luar layar dan praktis
+     * tidak pernah ditemukan; dikelompokkan begini, semua pintu masuk terlihat
+     * sekaligus dan halaman yang saling berkaitan duduk berdampingan.
+     */
+    private static final class Group {
+        final String title;
+        final int colorRes;
+        /** Indeks halaman ViewPager2 milik kelompok ini, berurutan. */
+        final int[] pages;
+
+        Group(String title, int colorRes, int... pages) {
+            this.title = title;
+            this.colorRes = colorRes;
+            this.pages = pages;
+        }
+    }
+
+    private static final Group[] GROUPS = {
+            new Group("Siapkan", R.color.cat_1, 0, 1, 2),
+            new Group("Hasil", R.color.cat_2, 3, 4),
+            new Group("Perangkat", R.color.cat_3, 5, 6),
+            new Group("Server", R.color.cat_4, 7),
+    };
+
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private AppPrefs prefs;
     private ViewPager2 pager;
     private MaterialToolbar toolbar;
+    private TabLayout groupTabs, pageTabs;
     private TextView statusIndicator;
     private ObjectAnimator statusAnimator;
+
+    /** Warna teks/ikon tab yang tidak sedang terpilih. */
+    private int idleTabColor;
+    /** Kelompok yang baris sub-tabnya sedang terpasang; -1 = belum ada. */
+    private int builtGroup = -1;
+    /** Menandai perubahan tab yang kita lakukan sendiri, supaya listener tidak
+     *  memantulkannya balik jadi perpindahan halaman kedua. */
+    private boolean syncingTabs = false;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -98,7 +144,8 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
 
         toolbar = findViewById(R.id.toolbar);
         pager = findViewById(R.id.pager);
-        TabLayout tabs = findViewById(R.id.tabs);
+        groupTabs = findViewById(R.id.group_tabs);
+        pageTabs = findViewById(R.id.tabs);
         pager.setOffscreenPageLimit(2);
         pager.setUserInputEnabled(!prefs.tabLocked());
         pager.setAdapter(new FragmentStateAdapter(this) {
@@ -108,19 +155,17 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
                     case 0: return new MapFragment();
                     case 1: return new AthleteFragment();
                     case 2: return new SimulateFragment();
-                    case 3: return new SystemFragment();
-                    case 4: return new ResultFragment();
-                    case 5: return new ServerFragment();
-                    case 6: return new MockLocationFragment();
-                    default: return new LogFragment();
+                    case 3: return new ResultFragment();
+                    case 4: return new LogFragment();
+                    case 5: return new MockLocationFragment();
+                    case 6: return new SystemFragment();
+                    default: return new ServerFragment();
                 }
             }
         });
-        new TabLayoutMediator(tabs, pager, (tab, pos) -> {
-            tab.setText(TITLES[pos]);
-            tab.setIcon(TAB_ICONS[pos]);
-        }).attach();
+        setupGroupedTabs();
         pager.setCurrentItem(0, false);
+        syncTabsTo(0);
 
         toolbar.inflateMenu(R.menu.main_menu);
         updateTabLockIcon();
@@ -150,6 +195,130 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
     @Override protected void onPause() {
         OverlayControls.get().setHostVisible(false);
         super.onPause();
+    }
+
+    // ---------------------------------------------------------- navigasi tab
+
+    /**
+     * Pasang dua baris tab: kelompok fungsi di atas, halaman anggota kelompok
+     * itu di bawahnya.
+     *
+     * Sengaja TIDAK memakai TabLayoutMediator: mediator memetakan tepat satu
+     * tab untuk satu halaman, sedangkan di sini baris atas mewakili beberapa
+     * halaman sekaligus dan baris bawah isinya berganti mengikuti kelompok
+     * yang sedang aktif.
+     */
+    private void setupGroupedTabs() {
+        idleTabColor = resolveAttrColor(com.google.android.material.R.attr.colorOnSurfaceVariant);
+
+        for (Group g : GROUPS) groupTabs.addTab(groupTabs.newTab().setText(g.title));
+
+        groupTabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+            @Override public void onTabSelected(TabLayout.Tab tab) {
+                if (syncingTabs) return;
+                pager.setCurrentItem(GROUPS[tab.getPosition()].pages[0], false);
+            }
+            @Override public void onTabUnselected(TabLayout.Tab tab) { }
+            // Mengetuk ulang kelompok yang sedang aktif sengaja tidak
+            // memindahkan apa pun - pengguna sudah berada di dalamnya, dan
+            // melompat balik ke halaman pertama justru terasa kehilangan tempat.
+            @Override public void onTabReselected(TabLayout.Tab tab) { }
+        });
+
+        pageTabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+            @Override public void onTabSelected(TabLayout.Tab tab) {
+                if (syncingTabs) return;
+                Object page = tab.getTag();
+                if (page instanceof Integer) pager.setCurrentItem((Integer) page, true);
+            }
+            @Override public void onTabUnselected(TabLayout.Tab tab) { }
+            @Override public void onTabReselected(TabLayout.Tab tab) { }
+        });
+
+        pager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
+            @Override public void onPageSelected(int position) {
+                syncTabsTo(position);
+            }
+        });
+    }
+
+    /**
+     * Selaraskan kedua baris tab dengan halaman yang sedang tampil - dipakai
+     * baik saat halaman berpindah karena ketukan tab maupun karena geser jari,
+     * sehingga menggeser melewati batas kelompok ikut memindahkan sorotan di
+     * baris atas.
+     */
+    private void syncTabsTo(int page) {
+        int groupIndex = groupOf(page);
+        syncingTabs = true;
+        try {
+            if (groupTabs.getSelectedTabPosition() != groupIndex) {
+                TabLayout.Tab g = groupTabs.getTabAt(groupIndex);
+                if (g != null) g.select();
+            }
+            rebuildPageTabs(groupIndex);
+            int[] pages = GROUPS[groupIndex].pages;
+            for (int i = 0; i < pages.length; i++) {
+                if (pages[i] != page) continue;
+                TabLayout.Tab p = pageTabs.getTabAt(i);
+                if (p != null && !p.isSelected()) p.select();
+                break;
+            }
+        } finally {
+            syncingTabs = false;
+        }
+        applyGroupColor(GROUPS[groupIndex].colorRes);
+    }
+
+    /** Isi baris kedua dengan halaman milik kelompok tersebut; hanya dibangun
+     *  ulang saat kelompoknya memang berganti. */
+    private void rebuildPageTabs(int groupIndex) {
+        if (builtGroup == groupIndex) return;
+        builtGroup = groupIndex;
+        int[] pages = GROUPS[groupIndex].pages;
+
+        pageTabs.removeAllTabs();
+        // Kelompok berisi satu halaman tidak perlu baris kedua - satu tab
+        // sendirian tidak menawarkan pilihan apa pun, cuma memakan tinggi layar.
+        pageTabs.setVisibility(pages.length > 1 ? View.VISIBLE : View.GONE);
+        if (pages.length <= 1) return;
+        for (int page : pages) {
+            pageTabs.addTab(pageTabs.newTab()
+                    .setText(TITLES[page])
+                    .setIcon(TAB_ICONS[page])
+                    .setTag(page));
+        }
+    }
+
+    /** Tiap kelompok memakai satu warna dari palet kategori yang sama dengan
+     *  form (lihat FormBuilder), jadi sekali lihat ketahuan sedang berada di
+     *  bagian aplikasi yang mana. */
+    private void applyGroupColor(int colorRes) {
+        int color = ContextCompat.getColor(this, colorRes);
+        int[][] states = { { android.R.attr.state_selected }, { } };
+        ColorStateList tint = new ColorStateList(states, new int[]{ color, idleTabColor });
+
+        groupTabs.setSelectedTabIndicatorColor(color);
+        groupTabs.setTabTextColors(idleTabColor, color);
+        pageTabs.setSelectedTabIndicatorColor(color);
+        pageTabs.setTabTextColors(idleTabColor, color);
+        pageTabs.setTabIconTint(tint);
+    }
+
+    private static int groupOf(int page) {
+        for (int i = 0; i < GROUPS.length; i++) {
+            for (int p : GROUPS[i].pages) if (p == page) return i;
+        }
+        return 0;
+    }
+
+    private int resolveAttrColor(int attr) {
+        TypedValue tv = new TypedValue();
+        getTheme().resolveAttribute(attr, tv, true);
+        if (tv.resourceId != 0) {
+            try { return ContextCompat.getColor(this, tv.resourceId); } catch (Exception ignored) { }
+        }
+        return tv.data;
     }
 
     /**

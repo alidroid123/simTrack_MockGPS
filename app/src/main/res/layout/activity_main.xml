@@ -13,12 +13,27 @@
         app:title="@string/app_name"
         app:subtitle="@string/app_subtitle" />
 
+    <!-- Baris 1: kelompok fungsi (Siapkan / Hasil / Perangkat / Server).
+         Teks saja tanpa ikon supaya tingginya satu baris - dua baris tab plus
+         toolbar sudah cukup memakan ruang layar peta. -->
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/group_tabs"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:tabMode="fixed"
+        app:tabGravity="fill"
+        app:tabIndicatorHeight="3dp" />
+
+    <!-- Baris 2: halaman di dalam kelompok yang sedang dipilih. Disembunyikan
+         otomatis untuk kelompok berisi satu halaman (lihat MainActivity). -->
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/tabs"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:requiresFadingEdge="horizontal"
         android:fadingEdgeLength="28dp"
+        app:tabInlineLabel="true"
+        app:tabIndicatorHeight="2dp"
         app:tabMode="scrollable" />
 
     <androidx.viewpager2.widget.ViewPager2
