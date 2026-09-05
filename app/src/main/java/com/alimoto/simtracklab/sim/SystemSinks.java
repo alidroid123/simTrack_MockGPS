@@ -121,6 +121,15 @@ public class SystemSinks {
                   ? "AKTIF pada " + location.getActiveProviders()
                     + ", " + location.getPushCount() + " posisi terkirim"
                     + ", " + location.getHoldCount() + " pancar ulang penahan"
+                    // Dua jalur berbeda menulis ke sink yang sama (lihat javadoc
+                    // mockStandaloneActive) - tanpa ini, layar Sistem tidak bisa
+                    // membedakan "aktif karena simulasi jalan" dari "aktif karena
+                    // ditinggal menyala di tab Mock Lokasi", yang justru salah satu
+                    // sumber kebingungan pengguna soal dua tempat yang sama-sama
+                    // mengatur lokasi tiruan.
+                    + (mockStandaloneActive
+                        ? " (diaktifkan manual dari tab Mock Lokasi)"
+                        : " (diaktifkan otomatis oleh simulasi di tab Simulasi)")
                   : "tidak aktif");
         if (!location.getLastError().isEmpty()) {
             sb.append("\n  catatan: ").append(location.getLastError());

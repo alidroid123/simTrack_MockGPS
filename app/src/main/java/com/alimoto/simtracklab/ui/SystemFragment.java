@@ -96,6 +96,14 @@ public class SystemFragment extends Fragment {
         swMock = f.toggle("Aktifkan lokasi tiruan saat simulasi berjalan",
                 prefs.mockLocationEnabled());
 
+        f.calloutNote("Sakelar ini cuma berlaku saat simulasi di tab Simulasi diputar "
+             + "real-time - lokasi tiruan otomatis mengikuti rute yang sedang disimulasikan. "
+             + "Untuk sekadar memancarkan SATU titik statis tanpa menjalankan simulasi apa "
+             + "pun (mis. tes cepat aplikasi lain), pakai tab Mock Lokasi - keduanya memakai "
+             + "penyedia lokasi tiruan yang sama, jadi status AKTIF/tidak selalu sama di kedua "
+             + "tempat, dan status di bawah (📶 Status) menyebutkan dari tab mana ia dinyalakan.",
+                false);
+
         f.note("Tiga syarat di perangkat:\n"
              + "  1. Opsi pengembang aktif\n"
              + "  2. Opsi pengembang > \"Pilih aplikasi lokasi tiruan\" diarahkan ke SimTrack Lab\n"
