@@ -726,9 +726,17 @@ public class MapFragment extends Fragment {
         }
     }
 
+    /**
+     * Dulu cuma memusatkan kamera - lokasi saat ini tidak ikut jadi titik
+     * jalur, beda dari tab Mock Lokasi yang sudah menaruh marker lewat
+     * setPoint() saat tombol serupa ditekan. addWaypoint() dipakai supaya
+     * jalannya (marker, jalur lurus, auto-snap ke jalan) persis sama dengan
+     * mengetuk peta manual.
+     */
     private void centerMapOn(Location l) {
         if (!isAdded() || map == null) return;
         GeoPoint p = new GeoPoint(l.getLatitude(), l.getLongitude());
+        addWaypoint(p);
         map.getController().animateTo(p);
         map.getController().setZoom(17.0);
     }
