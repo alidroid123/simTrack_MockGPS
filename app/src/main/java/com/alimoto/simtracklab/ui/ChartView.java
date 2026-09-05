@@ -253,7 +253,10 @@ public class ChartView extends View {
 
         if (scrubFraction != null) {
             float x = padL + w * scrubFraction;
-            drawTimeBubble(canvas, x, y, hms(durationSec * scrubFraction), padL, padL + w);
+            String label = hms(durationSec * scrubFraction);
+            String pace = paceAtScrub();
+            if (pace != null) label += "   " + pace + "/km";
+            drawTimeBubble(canvas, x, y, label, padL, padL + w);
             return;
         }
 
@@ -287,6 +290,34 @@ public class ChartView extends View {
 
         textPaint.setColor(Color.WHITE);
         canvas.drawText(label, left + padX, y, textPaint);
+    }
+
+    /**
+     * Pace (menit:detik per km) di titik yang sedang di-scrub, dihitung dari
+     * nilai seri "Kecepatan" (km/j) pada indeks yang sama - rumus sama
+     * dengan {@code SimulateFragment.pace(speedMs)}, cuma sumbernya km/j
+     * bukan m/s (3600/kmh setara 1000/speedMs untuk speedMs = kmh/3.6).
+     *
+     * ChartView murni generik (kumpulan seri label+angka), tapi kedua
+     * pemanggil (SimulateFragment, ResultFragment) selalu memberi nama seri
+     * kecepatan persis "Kecepatan" - dicari lewat nama itu apa adanya,
+     * bukan menambah API baru cuma untuk satu turunan nilai.
+     *
+     * @return null bila seri "Kecepatan" tidak ada (bukan berarti diam)
+     */
+    private String paceAtScrub() {
+        if (scrubFraction == null) return null;
+        Series sp = null;
+        for (Series s : series) if ("Kecepatan".equals(s.label)) { sp = s; break; }
+        if (sp == null || sp.values.size() < 2) return null;
+
+        int idx = Math.round(scrubFraction * (sp.values.size() - 1));
+        idx = Math.max(0, Math.min(sp.values.size() - 1, idx));
+        double kmh = sp.values.get(idx);
+        if (kmh < 0.72) return "--:--"; // setara speedMs < 0.2, ambang "diam" yang sama dipakai di seluruh app
+
+        int paceSec = (int) Math.round(3600.0 / kmh);
+        return String.format(Locale.US, "%d:%02d", paceSec / 60, paceSec % 60);
     }
 
     private static String hms(double sec) {
