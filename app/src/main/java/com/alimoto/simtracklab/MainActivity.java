@@ -31,6 +31,7 @@ import androidx.viewpager2.widget.ViewPager2;
 import com.google.android.material.appbar.MaterialToolbar;
 
 import com.alimoto.simtracklab.data.AppPrefs;
+import com.alimoto.simtracklab.data.ResultStore;
 import com.alimoto.simtracklab.data.RouteStore;
 import com.alimoto.simtracklab.model.ActivityType;
 import com.alimoto.simtracklab.model.Route;
@@ -113,6 +114,7 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private AppPrefs prefs;
     private RouteStore routeStore;
+    private ResultStore resultStore;
     private ViewPager2 pager;
     private MaterialToolbar toolbar;
     private TabLayout groupTabs, pageTabs;
@@ -160,6 +162,7 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
         setContentView(R.layout.activity_main);
         prefs = new AppPrefs(this);
         routeStore = new RouteStore(this);
+        resultStore = new ResultStore(this);
 
         if (SimSession.get().getConfig() == null) {
             SimSession.get().setConfig(prefs.loadConfig());
@@ -167,6 +170,15 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
         if (SimSession.get().getRoute() == null) {
             Route lastRoute = prefs.loadLastRoute();
             if (lastRoute != null) SimSession.get().setRoute(lastRoute);
+        }
+        if (SimSession.get().getResult() == null) {
+            // Dibaca di latar belakang - hasil bisa berisi ribuan TrackSample
+            // untuk sesi panjang, dan ini terjadi tepat di jalur cold-start
+            // yang tidak boleh macet menunggu berkas dibaca.
+            io.execute(() -> {
+                SimulatedActivity last = resultStore.loadLast();
+                if (last != null) runOnUiThread(() -> SimSession.get().restoreResult(last));
+            });
         }
 
         toolbar = findViewById(R.id.toolbar);
@@ -619,6 +631,12 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
     }
 
     @Override public void onFinished(SimulatedActivity activity) {
+        // Dipersist untuk SETIAP simulasi yang selesai (Generate maupun
+        // real-time), lepas dari pengaturan auto-upload di bawah - ini yang
+        // membuat tab Hasil tidak kosong lagi kalau proses aplikasi sempat
+        // mati sebelum pengguna sempat menekan Simpan.
+        io.execute(() -> resultStore.saveLast(activity));
+
         if (!prefs.autoUpload() || prefs.getEndpoint().isEmpty()) return;
         io.execute(() -> {
             ActivityUploader up = new ActivityUploader();

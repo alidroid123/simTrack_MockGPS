@@ -127,6 +127,22 @@ public class SimSession {
         }
     }
 
+    /**
+     * Pulihkan hasil dari sesi sebelumnya (lihat
+     * {@link com.alimoto.simtracklab.data.ResultStore}) saat aplikasi baru
+     * dibuka - beda dari {@link #finish()}, yang menandai sesi BARU SAJA
+     * selesai lewat listener onFinished() (dipakai antara lain untuk
+     * auto-upload). Ini cuma menaruh data lama supaya tab Hasil tidak kosong,
+     * TANPA memicu efek samping seperti itu - upload otomatis untuk hasil
+     * yang sudah lama selesai (mungkin dari sesi berjam-jam lalu) akan
+     * mengejutkan, bukan membantu.
+     */
+    public synchronized void restoreResult(SimulatedActivity a) {
+        if (a == null || result != null) return; // jangan timpa hasil yang sudah ada
+        result = a;
+        state = State.FINISHED;
+    }
+
     public synchronized void reset() {
         simulator = null;
         result = null;

@@ -19,12 +19,14 @@ import androidx.fragment.app.Fragment;
 import com.alimoto.simtracklab.R;
 import com.alimoto.simtracklab.data.ActivityStore;
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,6 +49,11 @@ public class LogFragment extends Fragment {
 
     /** Berkas sumber untuk permintaan SAF yang sedang menunggu hasil pemilihan folder. */
     private File pendingSaveSource;
+    /** Berkas lain yang masih menunggu giliran - satu ACTION_CREATE_DOCUMENT
+     *  cuma bisa menyimpan satu berkas, jadi menyimpan beberapa format
+     *  sekaligus (lihat offerSaveFormats) berarti memunculkan pemilih lokasi
+     *  berkali-kali berurutan, satu per berkas yang dicentang. */
+    private final ArrayDeque<File> pendingSaveQueue = new ArrayDeque<>();
 
     @Nullable @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup c, @Nullable Bundle b) {
@@ -136,8 +143,8 @@ public class LogFragment extends Fragment {
         File gpx = firstEnding(group, ".gpx");
         if (gpx != null) {
             row.addView(smallTextButton("Bagikan", x -> shareFile(gpx)));
-            row.addView(smallTextButton("Simpan", x -> saveCopyOf(gpx)));
         }
+        row.addView(smallTextButton("Simpan", x -> offerSaveFormats(group)));
         row.addView(smallTextButton("Hapus", x -> {
             for (File file : group) store.delete(file);
             log("Menghapus " + baseName);
@@ -183,22 +190,77 @@ public class LogFragment extends Fragment {
     // ------------------------------------------------------------ simpan
 
     /**
+     * Checklist format sebelum menyimpan - dulu tombol "Simpan" diam-diam
+     * cuma menyalin GPX walau TCX dan JSON juga sudah ditulis ActivityStore
+     * sejak awal. Format pertama yang tersedia tercentang default supaya
+     * perilaku lama (simpan GPX) masih jadi satu ketukan.
+     */
+    private void offerSaveFormats(List<File> group) {
+        File gpx = firstEnding(group, ".gpx");
+        File tcx = firstEnding(group, ".tcx");
+        File json = firstEnding(group, ".json");
+
+        List<File> available = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        if (gpx != null)  { available.add(gpx);  labels.add("GPX - untuk Strava, Garmin Connect, dll."); }
+        if (tcx != null)  { available.add(tcx);  labels.add("TCX - untuk Garmin Connect, ringkasan siap pakai"); }
+        if (json != null) { available.add(json); labels.add("JSON - untuk backend Anda sendiri"); }
+        if (available.isEmpty()) { toast("Tidak ada berkas untuk disimpan."); return; }
+
+        boolean[] checked = new boolean[available.size()];
+        checked[0] = true;
+
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Simpan format mana?")
+                .setMultiChoiceItems(labels.toArray(new String[0]), checked,
+                        (dialog, which, isChecked) -> checked[which] = isChecked)
+                .setPositiveButton("Simpan", (d, w) -> {
+                    List<File> chosen = new ArrayList<>();
+                    for (int i = 0; i < available.size(); i++) if (checked[i]) chosen.add(available.get(i));
+                    if (chosen.isEmpty()) { toast("Tidak ada format dipilih."); return; }
+                    saveCopyOf(chosen);
+                })
+                .setNegativeButton("Batal", null)
+                .show();
+    }
+
+    /**
      * Salin berkas ke lokasi pilihan pengguna lewat Storage Access
      * Framework - tidak perlu izin runtime apa pun, dan hasilnya benar-benar
      * terlihat di aplikasi Berkas/file manager, beda dari "Bagikan" yang
      * cuma mengirim ke satu aplikasi lain lewat Intent.
+     *
+     * ACTION_CREATE_DOCUMENT cuma menangani SATU berkas per panggilan - lebih
+     * dari satu format dicentang berarti pemilih lokasi muncul berkali-kali
+     * berurutan, satu per berkas dalam antrean (lihat launchNextSave()).
      */
-    private void saveCopyOf(File source) {
+    private void saveCopyOf(List<File> files) {
+        pendingSaveQueue.clear();
+        pendingSaveQueue.addAll(files);
+        launchNextSave();
+    }
+
+    private void launchNextSave() {
+        File source = pendingSaveQueue.pollFirst();
+        if (source == null) return;
         pendingSaveSource = source;
         try {
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
-            i.setType("application/gpx+xml");
+            i.setType(mimeTypeFor(source));
             i.putExtra(Intent.EXTRA_TITLE, source.getName());
             startActivityForResult(i, REQ_SAVE_COPY);
         } catch (Exception e) {
             log("Tidak bisa membuka pemilih lokasi simpan: " + e.getMessage());
+            pendingSaveQueue.clear();
         }
+    }
+
+    private static String mimeTypeFor(File f) {
+        String name = f.getName();
+        if (name.endsWith(".json")) return "application/json";
+        if (name.endsWith(".tcx")) return "application/vnd.garmin.tcx+xml";
+        return "application/gpx+xml";
     }
 
     @Override
@@ -207,7 +269,14 @@ public class LogFragment extends Fragment {
         if (requestCode != REQ_SAVE_COPY) return;
         File source = pendingSaveSource;
         pendingSaveSource = null;
-        if (data == null || data.getData() == null || source == null) return;
+
+        if (data == null || data.getData() == null || source == null) {
+            // Dibatalkan - hentikan sisa antrean juga, bukan terus memaksa
+            // munculkan pemilih berikutnya seolah pengguna tidak baru saja
+            // menekan Batal pada dialog sistemnya.
+            pendingSaveQueue.clear();
+            return;
+        }
 
         try (InputStream in = new FileInputStream(source);
              OutputStream out = requireContext().getContentResolver().openOutputStream(data.getData())) {
@@ -220,6 +289,8 @@ public class LogFragment extends Fragment {
         } catch (IOException e) {
             log("Gagal menyimpan salinan: " + e.getMessage());
         }
+
+        launchNextSave(); // lanjut ke berkas berikutnya dalam antrean, kalau ada
     }
 
     private void log(String s) {
