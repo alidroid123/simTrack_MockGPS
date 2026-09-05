@@ -23,6 +23,7 @@ import androidx.fragment.app.Fragment;
 
 import com.alimoto.simtracklab.R;
 import com.alimoto.simtracklab.data.AppPrefs;
+import com.alimoto.simtracklab.data.RouteStore;
 import com.alimoto.simtracklab.model.Geo;
 import com.alimoto.simtracklab.model.MapViewMode;
 import com.alimoto.simtracklab.model.Route;
@@ -70,6 +71,7 @@ public class MapFragment extends Fragment {
     private final List<Marker> markers = new ArrayList<>();
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private AppPrefs prefs;
+    private RouteStore routeStore;
     private Route currentRoute;
     /** true selagi menunggu balasan OSRM untuk menempelkan jalur ke jalan,
      *  ATAU balasan elevasi asli dari DEM. "Pakai jalur ini" DIBLOKIR
@@ -115,6 +117,7 @@ public class MapFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View v, @Nullable Bundle savedInstanceState) {
         prefs = new AppPrefs(requireContext());
+        routeStore = new RouteStore(requireContext());
         map = v.findViewById(R.id.map);
         info = v.findViewById(R.id.route_info);
         elevationProfile = v.findViewById(R.id.elevation_profile);
@@ -649,7 +652,88 @@ public class MapFragment extends Fragment {
             return;
         }
         SimSession.get().setRoute(currentRoute);
+        // Selalu ditulis ulang, diam-diam - ini yang membuat rute bertahan
+        // lebih lama dari proses aplikasi (lihat AppPrefs.loadLastRoute),
+        // beda dari tawaran simpan-sebagai-favorit di bawah yang opsional
+        // dan perlu nama dari pengguna.
+        prefs.saveLastRoute(currentRoute);
         toast("Jalur dipakai. Buka tab Simulasi.");
+        offerSaveAsFavorite(currentRoute);
+    }
+
+    /**
+     * Tawaran simpan rute sebagai favorit bernama, muncul setiap kali
+     * "Pakai jalur ini" ditekan - beda dari penyimpanan otomatis di atas,
+     * ini rute BERNAMA yang dikelola pengguna sendiri dan muncul di spinner
+     * sebelah tab Simulasi (lihat MainActivity) untuk dipilih ulang tanpa
+     * menggambar dari awal.
+     */
+    private void offerSaveAsFavorite(Route route) {
+        if (!isAdded()) return;
+        android.content.Context ctx = requireContext();
+        float density = ctx.getResources().getDisplayMetrics().density;
+        int padH = Math.round(20 * density), padTop = Math.round(8 * density);
+
+        com.google.android.material.textfield.TextInputLayout til =
+                new com.google.android.material.textfield.TextInputLayout(ctx, null,
+                        com.google.android.material.R.attr.textInputOutlinedStyle);
+        til.setHint("Nama rute");
+        til.setPadding(padH, padTop, padH, 0);
+        com.google.android.material.textfield.TextInputEditText edit =
+                new com.google.android.material.textfield.TextInputEditText(til.getContext());
+        edit.setSingleLine(true);
+        til.addView(edit);
+
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                .setTitle("Simpan rute ini? (sering dipakai)")
+                .setMessage("Rute favorit bisa dipilih cepat lain kali dari dropdown di "
+                        + "sebelah tab Simulasi, tanpa perlu menggambar ulang.")
+                .setView(til)
+                .setPositiveButton("Simpan", (d, w) -> {
+                    String name = edit.getText() != null ? edit.getText().toString().trim() : "";
+                    saveFavorite(route, name);
+                })
+                .setNegativeButton("Lewati", null)
+                .show();
+    }
+
+    private void saveFavorite(Route route, String name) {
+        if (name.isEmpty()) {
+            name = String.format(Locale.US, "Rute %.1f km", route.totalDistanceM / 1000.0);
+        }
+        try {
+            routeStore.save(name, route);
+            toast("Rute \"" + name + "\" disimpan - pilih dari dropdown di tab Simulasi.");
+        } catch (Exception e) {
+            toast("Gagal menyimpan rute: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Muat ulang rute yang sedang aktif di {@link SimSession} ke tampilan
+     * peta - dipakai saat rute diganti dari LUAR fragment ini selagi ia
+     * sudah hidup (mis. memilih rute favorit dari spinner di MainActivity).
+     * Beda dari {@link #importPendingRouteIfAny()}: itu untuk titik mentah
+     * hasil impor yang masih perlu melalui addWaypoint() satu per satu
+     * (auto-snap, dst.) - ini untuk rute yang geometrinya SUDAH final,
+     * cukup digambar apa adanya.
+     */
+    public void reloadRouteFromSession() {
+        Route r = SimSession.get().getRoute();
+        if (r == null || !r.isUsable() || map == null) return;
+        // redrawMarkers() sudah membersihkan marker lama sendiri (lihat
+        // definisinya) - tidak perlu diulang manual di sini seperti di
+        // importPendingRouteIfAny(), yang jalurnya lewat addWaypoint() satu
+        // per satu dan memang butuh pembersihan eksplisit sebelumnya.
+        waypoints.clear();
+        waypoints.addAll(r.waypoints);
+        outAndBackActive = false;
+        if (itemOutBack != null) itemOutBack.setActive(false);
+        currentRoute = r;
+        redrawMarkers();
+        drawRoute(r);
+        RoutePoint first = r.geometry.get(0);
+        map.getController().animateTo(new GeoPoint(first.lat, first.lon));
     }
 
     private void drawRoute(Route r) {

@@ -25,16 +25,36 @@
         app:tabIndicatorHeight="3dp" />
 
     <!-- Baris 2: halaman di dalam kelompok yang sedang dipilih. Disembunyikan
-         otomatis untuk kelompok berisi satu halaman (lihat MainActivity). -->
-    <com.google.android.material.tabs.TabLayout
-        android:id="@+id/tabs"
+         otomatis untuk kelompok berisi satu halaman (lihat MainActivity).
+         Dibungkus horizontal bersama spinner rute favorit - spinner cuma
+         tampil untuk kelompok Siapkan (posisinya jadi otomatis "di sebelah
+         kanan tab Simulasi", tab terakhir kelompok itu) dan hanya kalau ada
+         rute favorit tersimpan. -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:requiresFadingEdge="horizontal"
-        android:fadingEdgeLength="28dp"
-        app:tabInlineLabel="true"
-        app:tabIndicatorHeight="2dp"
-        app:tabMode="scrollable" />
+        android:orientation="horizontal">
+
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/tabs"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:requiresFadingEdge="horizontal"
+            android:fadingEdgeLength="28dp"
+            app:tabInlineLabel="true"
+            app:tabIndicatorHeight="2dp"
+            app:tabMode="scrollable" />
+
+        <Spinner
+            android:id="@+id/route_spinner"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:layout_marginEnd="8dp"
+            android:minWidth="40dp"
+            android:visibility="gone" />
+    </LinearLayout>
 
     <androidx.viewpager2.widget.ViewPager2
         android:id="@+id/pager"

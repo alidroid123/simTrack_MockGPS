@@ -13,6 +13,9 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -28,7 +31,9 @@ import androidx.viewpager2.widget.ViewPager2;
 import com.google.android.material.appbar.MaterialToolbar;
 
 import com.alimoto.simtracklab.data.AppPrefs;
+import com.alimoto.simtracklab.data.RouteStore;
 import com.alimoto.simtracklab.model.ActivityType;
+import com.alimoto.simtracklab.model.Route;
 import com.alimoto.simtracklab.model.RoutePoint;
 import com.alimoto.simtracklab.model.SimulatedActivity;
 import com.alimoto.simtracklab.model.SimulationConfig;
@@ -107,11 +112,22 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private AppPrefs prefs;
+    private RouteStore routeStore;
     private ViewPager2 pager;
     private MaterialToolbar toolbar;
     private TabLayout groupTabs, pageTabs;
+    private Spinner routeSpinner;
     private TextView statusIndicator;
     private ObjectAnimator statusAnimator;
+
+    /** Kelompok "Siapkan" (Peta/Atlet/Simulasi) - satu-satunya yang boleh
+     *  menampilkan spinner rute favorit, lihat refreshRouteSpinner(). */
+    private static final int GROUP_SIAPKAN = 0;
+    private List<RouteStore.Entry> savedRoutes = new ArrayList<>();
+    /** Menandai pengembalian spinner ke posisi 0 (hint) yang kita lakukan
+     *  sendiri sesudah memuat rute, supaya listener tidak membacanya sebagai
+     *  pengguna memilih ulang item hint itu. */
+    private boolean suppressSpinnerCallback = false;
 
     /** Warna teks/ikon tab yang tidak sedang terpilih. */
     private int idleTabColor;
@@ -143,15 +159,21 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
 
         setContentView(R.layout.activity_main);
         prefs = new AppPrefs(this);
+        routeStore = new RouteStore(this);
 
         if (SimSession.get().getConfig() == null) {
             SimSession.get().setConfig(prefs.loadConfig());
+        }
+        if (SimSession.get().getRoute() == null) {
+            Route lastRoute = prefs.loadLastRoute();
+            if (lastRoute != null) SimSession.get().setRoute(lastRoute);
         }
 
         toolbar = findViewById(R.id.toolbar);
         pager = findViewById(R.id.pager);
         groupTabs = findViewById(R.id.group_tabs);
         pageTabs = findViewById(R.id.tabs);
+        routeSpinner = findViewById(R.id.route_spinner);
         pager.setOffscreenPageLimit(2);
         pager.setUserInputEnabled(!prefs.tabLocked());
         pager.setAdapter(new FragmentStateAdapter(this) {
@@ -318,6 +340,17 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
                 syncTabsTo(position);
             }
         });
+
+        routeSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                // Posisi 0 = hint ("Rute favorit"), bukan pilihan sungguhan -
+                // dan lompatan balik ke situ yang kita picu sendiri sesudah
+                // memuat rute (lihat loadSavedRoute) juga harus diabaikan.
+                if (position == 0 || suppressSpinnerCallback) return;
+                loadSavedRoute(savedRoutes.get(position - 1));
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
     }
 
     /**
@@ -335,6 +368,7 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
                 if (g != null) g.select();
             }
             rebuildPageTabs(groupIndex);
+            refreshRouteSpinner(groupIndex);
             int[] pages = GROUPS[groupIndex].pages;
             for (int i = 0; i < pages.length; i++) {
                 if (pages[i] != page) continue;
@@ -366,6 +400,71 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
                     .setIcon(TAB_ICONS[page])
                     .setTag(page));
         }
+    }
+
+    /**
+     * Isi ulang daftar rute favorit dan tampilkan/sembunyikan spinnernya.
+     * Dipanggil dari syncTabsTo() - jadi tiap kali halaman berpindah, bukan
+     * cuma saat kelompok berganti - supaya rute yang baru saja disimpan dari
+     * tab Peta langsung muncul begitu pengguna berpindah ke tab Simulasi,
+     * tanpa perlu menutup-buka aplikasi.
+     *
+     * Muncul di ujung KANAN baris sub-tab kelompok Siapkan - karena urutan
+     * halamannya Peta/Atlet/Simulasi, itu otomatis berarti "di sebelah kanan
+     * tab Simulasi" tanpa perlu logika posisi terpisah.
+     */
+    private void refreshRouteSpinner(int groupIndex) {
+        savedRoutes = routeStore.list();
+        boolean show = groupIndex == GROUP_SIAPKAN && !savedRoutes.isEmpty();
+        routeSpinner.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+
+        List<String> labels = new ArrayList<>();
+        labels.add("Rute favorit");
+        for (RouteStore.Entry e : savedRoutes) {
+            labels.add(String.format(java.util.Locale.US, "%s (%.1f km)", e.name, e.distanceM / 1000.0));
+        }
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, labels);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        routeSpinner.setAdapter(adapter);
+
+        suppressSpinnerCallback = true;
+        routeSpinner.setSelection(0, false);
+        suppressSpinnerCallback = false;
+    }
+
+    /** Muat rute favorit terpilih ke SimSession, lalu ke tampilan peta kalau
+     *  fragment-nya sedang hidup - lihat MapFragment.reloadRouteFromSession(). */
+    private void loadSavedRoute(RouteStore.Entry entry) {
+        io.execute(() -> {
+            Route r;
+            try {
+                r = routeStore.load(entry.file);
+            } catch (IOException e) {
+                runOnUiThread(() -> Toast.makeText(this,
+                        "Gagal memuat rute: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                return;
+            }
+            Route finalR = r;
+            runOnUiThread(() -> {
+                SimSession.get().setRoute(finalR);
+                prefs.saveLastRoute(finalR);
+                pager.setCurrentItem(0, true);
+                Fragment f = getSupportFragmentManager().findFragmentByTag("f0");
+                if (f instanceof MapFragment) ((MapFragment) f).reloadRouteFromSession();
+                Toast.makeText(this, "Rute \"" + entry.name + "\" dimuat.", Toast.LENGTH_SHORT).show();
+
+                // Spinner sengaja dikembalikan ke posisi hint - ini bertindak
+                // sebagai tombol "muat rute X", bukan pilihan tunggal yang
+                // menetap, supaya memilih rute yang sama dua kali berturut-
+                // turut tetap memicu onItemSelected (Spinner Android tidak
+                // memanggil listener kalau posisinya tidak berubah).
+                suppressSpinnerCallback = true;
+                routeSpinner.setSelection(0, false);
+                suppressSpinnerCallback = false;
+            });
+        });
     }
 
     /** Tiap kelompok memakai satu warna dari palet kategori yang sama dengan

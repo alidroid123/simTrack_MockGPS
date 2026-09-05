@@ -9,8 +9,11 @@ import com.alimoto.simtracklab.model.EffortPreset;
 import com.alimoto.simtracklab.model.EnvironmentConfig;
 import com.alimoto.simtracklab.model.FitnessLevel;
 import com.alimoto.simtracklab.model.MapViewMode;
+import com.alimoto.simtracklab.model.Route;
 import com.alimoto.simtracklab.model.Sex;
 import com.alimoto.simtracklab.model.SimulationConfig;
+
+import org.json.JSONObject;
 
 /** Penyimpanan sederhana untuk profil atlet, setelan simulasi, dan server. */
 public class AppPrefs {
@@ -196,6 +199,42 @@ public class AppPrefs {
 
     public void saveMapViewMode(MapViewMode mode) {
         sp.edit().putString("ui.mapViewMode", mode.name()).apply();
+    }
+
+    /**
+     * Rute terakhir yang dipakai ("Pakai jalur ini" di tab Peta) - dipulihkan
+     * otomatis saat aplikasi dibuka lagi (lihat MainActivity.onCreate) supaya
+     * pengguna tidak perlu menggambar ulang jalur yang sama tiap kali proses
+     * aplikasi sempat mati. SimSession sendiri cuma menyimpannya di memori
+     * dan hilang begitu proses berhenti - ini yang membuatnya bertahan lebih
+     * lama dari itu.
+     *
+     * Beda dari rute FAVORIT bernama ({@link RouteStore}, dipilih lewat
+     * spinner) - ini cuma SATU rute tanpa nama, ditulis ulang otomatis
+     * setiap kali "Pakai jalur ini" ditekan, bukan koleksi yang dikelola
+     * pengguna.
+     */
+    public Route loadLastRoute() {
+        String json = sp.getString("route.last", null);
+        if (json == null) return null;
+        try {
+            return RouteStore.jsonToRoute(new JSONObject(json));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public void saveLastRoute(Route r) {
+        if (r == null) return;
+        try {
+            sp.edit().putString("route.last",
+                    RouteStore.routeToJson(r, r.name).toString()).apply();
+        } catch (Exception ignored) {
+            // Semestinya tidak pernah gagal untuk rute yang sudah ada di
+            // memori - kalaupun terjadi, pemulihan otomatis lain kali cukup
+            // gagal senyap (loadLastRoute mengembalikan null), bukan
+            // melempar exception ke alur "Pakai jalur ini" di UI.
+        }
     }
 
     // -------------------------------------------------------------- helper
