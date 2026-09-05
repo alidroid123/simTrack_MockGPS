@@ -24,6 +24,7 @@ import com.alimoto.simtracklab.net.ActivityUploader;
 import com.alimoto.simtracklab.net.UploadResult;
 import com.alimoto.simtracklab.sim.SimSession;
 import com.google.android.material.datepicker.MaterialDatePicker;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.timepicker.MaterialTimePicker;
 import com.google.android.material.timepicker.TimeFormat;
 
@@ -95,6 +96,10 @@ public class ResultFragment extends Fragment {
         f.button("Bagikan JSON", R.drawable.ic_share, FormBuilder.ButtonStyle.OUTLINED, x -> share("json"));
         f.button("Kirim ke server", R.drawable.ic_cloud_upload, FormBuilder.ButtonStyle.FILLED,
                 x -> upload());
+        f.note("GPX & JSON dibuat sekaligus tiap Simpan (TCX ikut tersimpan, tinggal diambil "
+             + "dari tab Log). GPX/TCX untuk aplikasi lain (Strava, Garmin Connect, dll.) - "
+             + "JSON untuk backend Anda sendiri, lihat tab Server. Ketiganya menyertakan "
+             + "langkah untuk aktivitas kaki (kosong untuk sepeda).");
 
         f.header("🗒️ Log");
         logView = f.readout("-");
@@ -172,9 +177,23 @@ public class ResultFragment extends Fragment {
      * epoch UTC mentah dengan jam lokal langsung akan salah tanggal di
      * banyak zona waktu.
      */
+    /** Dipakai Simpan dan Bagikan (lewat pickStartTimeThenSave) saat belum ada
+     *  aktivitas untuk disimpan/dibagikan - popup, bukan cuma teks di bawah
+     *  layar yang gampang tidak disadari kalau pengguna sudah menggulir jauh. */
+    private void showNoResultDialog() {
+        if (!isAdded()) return;
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Belum ada hasil")
+                .setMessage("Belum ada aktivitas untuk disimpan atau dibagikan. Jalankan "
+                        + "simulasi dulu di tab Simulasi - \"Generate\" untuk hasil instan, "
+                        + "atau \"Putar\" untuk sesi real-time.")
+                .setPositiveButton("Mengerti", null)
+                .show();
+    }
+
     private void pickStartTimeThenSave(@Nullable Runnable afterSaved) {
         SimulatedActivity act = SimSession.get().getResult();
-        if (act == null) { log("Belum ada hasil."); return; }
+        if (act == null) { showNoResultDialog(); return; }
         if (!isAdded()) return;
 
         long currentStart = act.config.startEpochMs;
