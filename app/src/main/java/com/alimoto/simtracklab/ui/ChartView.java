@@ -50,6 +50,8 @@ public class ChartView extends View {
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint scrubPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** Latar balon waktu yang mengikuti jari saat scrub - lihat drawTimeBubble(). */
+    private final Paint bubblePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
 
     private int maxPoints = 900;
@@ -75,6 +77,7 @@ public class ChartView extends View {
         gridPaint.setStrokeWidth(dp(1f));
         textPaint.setTextSize(dp(11f));
         fillPaint.setStyle(Paint.Style.FILL);
+        bubblePaint.setStyle(Paint.Style.FILL);
         scrubPaint.setStyle(Paint.Style.STROKE);
         scrubPaint.setStrokeWidth(dp(1.5f));
         scrubPaint.setPathEffect(new DashPathEffect(new float[]{dp(6f), dp(4f)}, 0));
@@ -235,14 +238,26 @@ public class ChartView extends View {
         drawTimeAxis(canvas, padL, padT, w, h);
     }
 
-    /** Empat label jam:menit:detik di bawah grafik (awal, 1/3, 2/3, akhir) -
-     *  supaya bentuk kurva bisa dibaca terhadap kapan kejadiannya, bukan
-     *  cuma urutan titik ke berapa. Titik ujung rata ke tepi (bukan rata
-     *  tengah) supaya tidak terpotong keluar batas view. */
+    /**
+     * Tanpa scrub: empat label jam:menit:detik tetap di bawah grafik (awal,
+     * 1/3, 2/3, akhir) - gambaran umum rentang waktu sesi.
+     *
+     * Sedang di-scrub: diganti SATU popup yang mengikuti posisi jari persis
+     * di bawah garis panduan vertikal, menunjukkan waktu TEPAT di titik yang
+     * sedang disentuh - sinkron dengan legenda di atas yang juga berganti
+     * dari rentang ke nilai persis saat scrub aktif.
+     */
     private void drawTimeAxis(Canvas canvas, float padL, float padT, float w, float h) {
         if (durationSec <= 0) return;
-        textPaint.setColor(labelColor);
         float y = padT + h + dp(14);
+
+        if (scrubFraction != null) {
+            float x = padL + w * scrubFraction;
+            drawTimeBubble(canvas, x, y, hms(durationSec * scrubFraction), padL, padL + w);
+            return;
+        }
+
+        textPaint.setColor(labelColor);
         int ticks = 4;
         for (int i = 0; i < ticks; i++) {
             float frac = i / (float) (ticks - 1);
@@ -253,6 +268,25 @@ public class ChartView extends View {
             canvas.drawText(hms(durationSec * frac), x, y, textPaint);
         }
         textPaint.setTextAlign(Paint.Align.LEFT);
+    }
+
+    /** Balon kecil berisi teks waktu, rata tengah ke {@code x} tapi dijepit
+     *  supaya tidak terpotong keluar batas kiri/kanan area grafik saat jari
+     *  mendekati salah satu ujung. */
+    private void drawTimeBubble(Canvas canvas, float x, float y, String label, float minX, float maxX) {
+        textPaint.setTextAlign(Paint.Align.LEFT);
+        float textW = textPaint.measureText(label);
+        float padX = dp(6), radius = dp(4);
+        float bubbleW = textW + padX * 2;
+        float left = Math.max(minX, Math.min(maxX - bubbleW, x - bubbleW / 2));
+        float top = y - dp(12);
+        float bottom = y + dp(3);
+
+        bubblePaint.setColor(labelColor | 0xFF000000); // alpha dipaksa penuh - solid, bukan transparan
+        canvas.drawRoundRect(left, top, left + bubbleW, bottom, radius, radius, bubblePaint);
+
+        textPaint.setColor(Color.WHITE);
+        canvas.drawText(label, left + padX, y, textPaint);
     }
 
     private static String hms(double sec) {
