@@ -55,4 +55,30 @@ public enum EffortPreset {
     public boolean appliesTo(ActivityType type) {
         return !footOnly || type.isFoot();
     }
+
+    /** Toleransi perbandingan pecahan - supaya batas yang nilainya persis sama
+     *  (mis. Interval 1 km 0.92 vs level Rekreasional 0.92) tetap lolos. */
+    private static final double EPS = 1e-9;
+
+    /**
+     * Apakah preset ini masuk akal dijalankan oleh profil tersebut pada jenis
+     * aktivitas tersebut - dipakai menyaring dropdown "Pola usaha".
+     *
+     * Tiga saringan, semuanya soal apakah sesinya mungkin terjadi di dunia
+     * nyata, bukan soal selera:
+     *  - istilah khusus lokomosi kaki tidak ditawarkan untuk sepeda ({@link #footOnly})
+     *  - intensitas di atas yang bisa dicapai gaya gerak itu ({@link ActivityType#maxEffortIntensity})
+     *  - intensitas / kerja interval di atas yang dijalani level kebugaran itu
+     *    ({@link FitnessLevel#maxEffortIntensity}, {@link FitnessLevel#doesIntervalWork})
+     *
+     * {@code athlete} boleh null - saringan profil dilewati bila profilnya
+     * belum ada, jenis aktivitas tetap disaring.
+     */
+    public boolean suitableFor(ActivityType type, AthleteProfile athlete) {
+        if (!appliesTo(type)) return false;
+        if (intensityHigh > type.maxEffortIntensity + EPS) return false;
+        if (athlete == null || athlete.fitness == null) return true;
+        if (intensityHigh > athlete.fitness.maxEffortIntensity + EPS) return false;
+        return !isIntervallic() || athlete.fitness.doesIntervalWork;
+    }
 }

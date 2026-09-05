@@ -19,6 +19,7 @@ import com.alimoto.simtracklab.engine.PacingModel;
 import com.alimoto.simtracklab.engine.Physiology;
 import com.alimoto.simtracklab.engine.Rng;
 import com.alimoto.simtracklab.model.ActivityType;
+import com.alimoto.simtracklab.model.AthleteProfile;
 import com.alimoto.simtracklab.model.EffortPreset;
 import com.alimoto.simtracklab.model.Route;
 import com.alimoto.simtracklab.model.SimulatedActivity;
@@ -89,7 +90,7 @@ public class SimulateFragment extends Fragment implements SimSession.Listener {
         for (ActivityType t : ActivityType.values()) types.add(t.label);
         spType = f.spinner("Jenis", types, cfg.activityType.ordinal());
 
-        effortOptions = effortPresetsFor(cfg.activityType);
+        effortOptions = effortPresetsFor(cfg.activityType, prefs.loadAthlete());
         int effortIdx = Math.max(0, effortOptions.indexOf(cfg.effort));
         spEffort = f.spinner("Pola usaha", effortLabels(effortOptions), effortIdx);
         effortInfo = f.note("");
@@ -241,13 +242,18 @@ public class SimulateFragment extends Fragment implements SimSession.Listener {
     }
 
     /**
-     * Preset "Pola usaha" yang relevan untuk jenis aktivitas tersebut - lihat
-     * {@link EffortPreset#appliesTo}. Sengaja tidak pernah mengembalikan
-     * daftar kosong: setiap jenis aktivitas punya minimal preset non-foot-only.
+     * Preset "Pola usaha" yang masuk akal untuk kombinasi jenis aktivitas +
+     * profil atlet - lihat {@link EffortPreset#suitableFor}. Tidak pernah
+     * mengembalikan daftar kosong: "Recovery" (0.56 HRR) selalu di bawah
+     * batas terendah mana pun, tapi fallback tetap dipasang supaya dropdown
+     * tidak mungkin kosong seandainya batasnya diubah lagi nanti.
      */
-    private static List<EffortPreset> effortPresetsFor(ActivityType type) {
+    private static List<EffortPreset> effortPresetsFor(ActivityType type, AthleteProfile athlete) {
         List<EffortPreset> list = new ArrayList<>();
-        for (EffortPreset e : EffortPreset.values()) if (e.appliesTo(type)) list.add(e);
+        for (EffortPreset e : EffortPreset.values()) {
+            if (e.suitableFor(type, athlete)) list.add(e);
+        }
+        if (list.isEmpty()) list.add(EffortPreset.RECOVERY);
         return list;
     }
 
@@ -257,16 +263,32 @@ public class SimulateFragment extends Fragment implements SimSession.Listener {
         return labels;
     }
 
-    /** Dipanggil saat "Jenis" aktivitas berganti - menyaring ulang opsi "Pola
-     *  usaha" (mis. preset khusus lari disembunyikan untuk jenis sepeda),
-     *  mempertahankan pilihan yang sedang aktif bila masih relevan. */
+    /** Dipanggil saat "Jenis" aktivitas berganti. */
     private void onActivityTypeChanged() {
+        refreshEffortOptions();
+        updateEstimate();
+    }
+
+    /**
+     * Saring ulang isi dropdown "Pola usaha" mengikuti jenis aktivitas DAN
+     * profil atlet terbaru, mempertahankan pilihan yang sedang aktif bila
+     * masih masuk akal.
+     *
+     * Profil dibaca ulang dari penyimpanan tiap kali, bukan dari cfg.athlete:
+     * profil diubah di tab Atlet yang terpisah, jadi satu-satunya cara layar
+     * ini tahu levelnya berganti adalah membaca lagi saat kembali terlihat
+     * (lihat pemanggilan di onResume()).
+     */
+    private void refreshEffortOptions() {
+        if (spType == null || spEffort == null || effortOptions == null) return;
         ActivityType type = ActivityType.values()[spType.getSelectedItemPosition()];
         EffortPreset current = effortOptions.get(spEffort.getSelectedItemPosition());
-        effortOptions = effortPresetsFor(type);
-        int idx = effortOptions.indexOf(current);
-        spEffort.setOptions(effortLabels(effortOptions), Math.max(0, idx));
-        updateEstimate();
+
+        List<EffortPreset> next = effortPresetsFor(type, prefs.loadAthlete());
+        if (next.equals(effortOptions)) return;
+
+        effortOptions = next;
+        spEffort.setOptions(effortLabels(next), Math.max(0, next.indexOf(current)));
     }
 
     /** Penjelasan parameter template "Pola usaha" yang sedang dipilih. */
@@ -285,6 +307,18 @@ public class SimulateFragment extends Fragment implements SimSession.Listener {
                     e.intervalWorkSec, rest, e.intervalWorkSec + rest, e.intervalDepth * 100));
         } else {
             sb.append("\nUsaha kontinu, tanpa blok interval.");
+        }
+
+        // Daftar yang tiba-tiba pendek tanpa penjelasan terbaca seperti opsi
+        // yang hilang/bug - sebutkan jumlah dan alasannya apa adanya.
+        int hidden = EffortPreset.values().length - effortOptions.size();
+        if (hidden > 0) {
+            ActivityType type = ActivityType.values()[spType.getSelectedItemPosition()];
+            sb.append(String.format(Locale.US,
+                    "%n%n%d pola usaha lain disembunyikan karena tidak masuk akal untuk "
+                  + "%s pada profil level \"%s\" - ubah jenis aktivitas atau level "
+                  + "kebugaran di tab Atlet untuk memunculkannya.",
+                    hidden, type.label, prefs.loadAthlete().fitness.label));
         }
         effortInfo.setText(sb.toString());
     }
@@ -466,6 +500,10 @@ public class SimulateFragment extends Fragment implements SimSession.Listener {
     @Override public void onResume() {
         super.onResume();
         SimSession.get().addListener(this);
+        // Profil atlet bisa saja baru diubah di tab sebelah selagi layar ini
+        // tidak terlihat - saring ulang dulu sebelum perkiraan dihitung, biar
+        // tidak sempat memakai pola usaha yang sudah tidak masuk akal lagi.
+        refreshEffortOptions();
         updateEstimate();
     }
 
