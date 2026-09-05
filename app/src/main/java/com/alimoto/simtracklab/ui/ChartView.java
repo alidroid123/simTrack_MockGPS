@@ -59,6 +59,11 @@ public class ChartView extends View {
     /** Posisi seret jari, 0..1 sepanjang sumbu-x; null = tidak sedang di-scrub. */
     private Float scrubFraction = null;
 
+    /** Rentang waktu yang diwakili seluruh seri saat ini (detik), dari titik
+     *  pertama sampai titik terakhir - dipakai menggambar label jam:menit:detik
+     *  di bawah grafik. 0 = jangan gambar sumbu waktu (mis. belum ada data). */
+    private double durationSec = 0;
+
     public ChartView(Context c) { this(c, null); }
 
     public ChartView(Context c, @Nullable AttributeSet a) {
@@ -88,9 +93,19 @@ public class ChartView extends View {
         invalidate();
     }
 
+    /** Total durasi (detik) yang diwakili seri saat ini - panggil sebelum
+     *  atau sesudah {@link #setSeries}, sebelum digambar keduanya sudah
+     *  disatukan. Dipanggil ulang tiap kali seri bertambah panjang saat
+     *  simulasi masih berjalan real-time, supaya label ujung kanan ikut maju. */
+    public void setDurationSec(double sec) {
+        this.durationSec = Math.max(0, sec);
+        invalidate();
+    }
+
     public void clear() {
         series.clear();
         scrubFraction = null;
+        durationSec = 0;
         invalidate();
     }
 
@@ -133,11 +148,16 @@ public class ChartView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        float padL = dp(6), padR = dp(6), padT = dp(18), padB = dp(16);
+        float padL = dp(6), padR = dp(6), padT = dp(18), padB = dp(20);
         float w = getWidth() - padL - padR;
         float h = getHeight() - padT - padB;
         if (w <= 0 || h <= 0) return;
 
+        // textPaint dipakai ulang untuk legenda (rata kiri) DAN label sumbu
+        // waktu di bawah (rata beda-beda per titik) - tanpa reset ini,
+        // alignment sisa dari label waktu frame sebelumnya bikin legenda
+        // frame berikutnya salah posisi.
+        textPaint.setTextAlign(Paint.Align.LEFT);
         gridPaint.setColor(gridColor);
         for (int i = 0; i <= 4; i++) {
             float y = padT + h * i / 4f;
@@ -211,6 +231,33 @@ public class ChartView extends View {
             float gx = padL + w * scrubFraction;
             canvas.drawLine(gx, padT, gx, padT + h, scrubPaint);
         }
+
+        drawTimeAxis(canvas, padL, padT, w, h);
+    }
+
+    /** Empat label jam:menit:detik di bawah grafik (awal, 1/3, 2/3, akhir) -
+     *  supaya bentuk kurva bisa dibaca terhadap kapan kejadiannya, bukan
+     *  cuma urutan titik ke berapa. Titik ujung rata ke tepi (bukan rata
+     *  tengah) supaya tidak terpotong keluar batas view. */
+    private void drawTimeAxis(Canvas canvas, float padL, float padT, float w, float h) {
+        if (durationSec <= 0) return;
+        textPaint.setColor(labelColor);
+        float y = padT + h + dp(14);
+        int ticks = 4;
+        for (int i = 0; i < ticks; i++) {
+            float frac = i / (float) (ticks - 1);
+            float x = padL + w * frac;
+            if (i == 0) textPaint.setTextAlign(Paint.Align.LEFT);
+            else if (i == ticks - 1) textPaint.setTextAlign(Paint.Align.RIGHT);
+            else textPaint.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText(hms(durationSec * frac), x, y, textPaint);
+        }
+        textPaint.setTextAlign(Paint.Align.LEFT);
+    }
+
+    private static String hms(double sec) {
+        int t = (int) Math.round(sec);
+        return String.format(Locale.US, "%02d:%02d:%02d", t / 3600, (t % 3600) / 60, t % 60);
     }
 
     private float dp(float v) {

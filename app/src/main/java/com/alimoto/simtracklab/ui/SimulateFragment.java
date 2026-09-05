@@ -67,6 +67,11 @@ public class SimulateFragment extends Fragment implements SimSession.Listener {
     private final List<Float> hrSeries = new ArrayList<>();
     private final List<Float> speedSeries = new ArrayList<>();
     private final List<Float> eleSeries = new ArrayList<>();
+    /** Detik ke berapa titik TERAKHIR di atas berada - dipakai label sumbu
+     *  waktu di bawah grafik (lihat ChartView.setDurationSec). Terus maju
+     *  selama simulasi real-time berjalan, tetap di akhir sesi setelah
+     *  generate instan atau selesai. */
+    private double seriesDurationSec = 0;
 
     @Nullable @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup c, @Nullable Bundle b) {
@@ -416,6 +421,7 @@ public class SimulateFragment extends Fragment implements SimSession.Listener {
 
     private void resetSeries() {
         hrSeries.clear(); speedSeries.clear(); eleSeries.clear();
+        seriesDurationSec = 0;
         if (chart != null) chart.clear();
     }
 
@@ -428,6 +434,11 @@ public class SimulateFragment extends Fragment implements SimSession.Listener {
             speedSeries.add((float) (s.speedMs * 3.6));
             eleSeries.add((float) s.elevationM);
         }
+        // Durasi asli sampel terakhir, BUKAN sampel terakhir yang kebetulan
+        // terpilih stride - kalau (samples.size()-1) tidak habis dibagi
+        // stride, titik terakhir yang tergambar sedikit lebih awal dari akhir
+        // sesi sungguhan, dan label ujung sumbu waktu harus tetap akurat.
+        if (!samples.isEmpty()) seriesDurationSec = samples.get(samples.size() - 1).elapsedSec;
         pushChart();
     }
 
@@ -441,6 +452,7 @@ public class SimulateFragment extends Fragment implements SimSession.Listener {
         ChartView.Series el = new ChartView.Series("Elevasi", 0xFF2E9E5B);
         el.values.addAll(eleSeries); el.unit = " m";
         list.add(el); list.add(sp); list.add(hr);
+        chart.setDurationSec(seriesDurationSec);
         chart.setSeries(list);
     }
 
@@ -452,6 +464,7 @@ public class SimulateFragment extends Fragment implements SimSession.Listener {
             hrSeries.add((float) s.heartRate);
             speedSeries.add((float) (s.speedMs * 3.6));
             eleSeries.add((float) s.elevationM);
+            seriesDurationSec = s.elapsedSec;
             if (hrSeries.size() % 5 == 0) pushChart();
             int sec = (int) s.elapsedSec;
             // Langkah kumulatif cuma berarti untuk aktivitas kaki - engine

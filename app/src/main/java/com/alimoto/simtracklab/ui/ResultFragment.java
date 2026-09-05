@@ -152,6 +152,9 @@ public class ResultFragment extends Fragment {
             el.values.add((float) s.elevationM);
         }
         list.add(el); list.add(sp); list.add(hr);
+        // Durasi dari sampel asli, bukan yang kebetulan terpilih stride di
+        // atas - lihat catatan yang sama di SimulateFragment.fillSeriesFrom().
+        chart.setDurationSec(samples.isEmpty() ? 0 : samples.get(samples.size() - 1).elapsedSec);
         chart.setSeries(list);
     }
 
