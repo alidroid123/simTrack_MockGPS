@@ -2,6 +2,7 @@ package com.alimoto.simtracklab.sim;
 
 import com.alimoto.simtracklab.engine.ActivitySimulator;
 import com.alimoto.simtracklab.model.Route;
+import com.alimoto.simtracklab.model.RoutePoint;
 import com.alimoto.simtracklab.model.SimulatedActivity;
 import com.alimoto.simtracklab.model.SimulationConfig;
 import com.alimoto.simtracklab.model.TrackSample;
@@ -42,6 +43,16 @@ public class SimSession {
     private SimulatedActivity result;
     private State state = State.IDLE;
 
+    /**
+     * Titik-titik hasil impor (mis. dibagikan dari Google Maps) yang belum
+     * sempat diproses MapFragment - lihat {@link com.alimoto.simtracklab.MainActivity#handleShareIntent}.
+     * Sengaja bukan lewat referensi Fragment langsung: Activity tidak selalu
+     * tahu apakah MapFragment sedang hidup/terlihat saat share diterima,
+     * sedangkan MapFragment selalu sempat mengecek ini sendiri di
+     * onViewCreated()/onResume() begitu ia (kembali) terlihat.
+     */
+    private List<RoutePoint> pendingImportedWaypoints;
+
     private SimSession() {}
 
     // ------------------------------------------------------------ listeners
@@ -78,6 +89,18 @@ public class SimSession {
     public ActivitySimulator getSimulator() { return simulator; }
 
     public boolean isReady() { return route != null && route.isUsable() && config != null; }
+
+    /** Simpan titik impor menunggu dikonsumsi MapFragment. */
+    public void setPendingImportedWaypoints(List<RoutePoint> pts) { pendingImportedWaypoints = pts; }
+
+    /** Ambil sekali lalu kosongkan - dipanggil dari MapFragment, memastikan
+     *  titik yang sama tidak pernah diimpor dua kali walau onViewCreated()
+     *  dan onResume() sama-sama mengeceknya untuk peristiwa yang sama. */
+    public synchronized List<RoutePoint> takePendingImportedWaypoints() {
+        List<RoutePoint> p = pendingImportedWaypoints;
+        pendingImportedWaypoints = null;
+        return p;
+    }
 
     // ------------------------------------------------------------- lifecycle
 

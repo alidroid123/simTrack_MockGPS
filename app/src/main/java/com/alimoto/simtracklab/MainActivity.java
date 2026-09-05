@@ -3,6 +3,7 @@ package com.alimoto.simtracklab;
 import android.Manifest;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.os.Build;
@@ -28,11 +29,13 @@ import com.google.android.material.appbar.MaterialToolbar;
 
 import com.alimoto.simtracklab.data.AppPrefs;
 import com.alimoto.simtracklab.model.ActivityType;
+import com.alimoto.simtracklab.model.RoutePoint;
 import com.alimoto.simtracklab.model.SimulatedActivity;
 import com.alimoto.simtracklab.model.SimulationConfig;
 import com.alimoto.simtracklab.model.TrackSample;
 import com.alimoto.simtracklab.net.ActivityUploader;
 import com.alimoto.simtracklab.net.UploadResult;
+import com.alimoto.simtracklab.route.GoogleMapsRouteParser;
 import com.alimoto.simtracklab.sim.OverlayControls;
 import com.alimoto.simtracklab.sim.SimSession;
 import com.alimoto.simtracklab.sim.SystemSinks;
@@ -49,6 +52,9 @@ import com.google.android.material.tabs.TabLayout;
 import org.osmdroid.config.Configuration;
 
 import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -183,6 +189,78 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
         requestNotificationPermissionIfNeeded();
         SimSession.get().addListener(this);
         updateStatusIndicator();
+
+        handleShareIntent(getIntent());
+    }
+
+    /**
+     * launchMode="singleTop" (lihat manifest) membuat berbagi berulang
+     * sementara aplikasi sudah terbuka masuk lewat sini, bukan lewat
+     * onCreate() baru. setIntent() WAJIB dipanggil - tanpa itu getIntent()
+     * di pemanggilan berikutnya masih mengembalikan intent PERTAMA yang
+     * membuka Activity ini, bukan yang baru saja diterima.
+     */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleShareIntent(intent);
+    }
+
+    // -------------------------------------------------------- terima share
+
+    /**
+     * Tombol "Bagikan" pada rute di Google Maps (dan sejenisnya) mengirim
+     * ACTION_SEND berisi teks - biasanya tautan panjang atau pendek. Intent
+     * filter di manifest yang membuat SimTrack Lab muncul di lembar Bagikan
+     * Android; ini yang memprosesnya begitu dipilih.
+     */
+    private void handleShareIntent(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+        if (!"text/plain".equals(intent.getType())) return;
+        String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+        if (text == null || text.trim().isEmpty()) return;
+
+        io.execute(() -> {
+            List<double[]> points;
+            String error = null;
+            try {
+                points = GoogleMapsRouteParser.extractPoints(text);
+            } catch (IOException e) {
+                points = new ArrayList<>();
+                error = "Gagal membuka tautan: " + e.getMessage()
+                        + " - pastikan ada koneksi internet untuk tautan pendek Google Maps.";
+            }
+            List<double[]> finalPoints = points;
+            String finalError = error;
+            runOnUiThread(() -> onShareParsed(finalPoints, finalError));
+        });
+    }
+
+    private void onShareParsed(List<double[]> points, String error) {
+        if (error != null) {
+            Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (points.size() < 2) {
+            Toast.makeText(this, "Tidak ditemukan rute (minimal 2 titik) pada teks yang dibagikan.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        List<RoutePoint> waypoints = new ArrayList<>(points.size());
+        for (double[] p : points) waypoints.add(new RoutePoint(p[0], p[1]));
+        SimSession.get().setPendingImportedWaypoints(waypoints);
+
+        pager.setCurrentItem(0, false);
+        // pager.setCurrentItem() di atas TIDAK memicu callback apa pun kalau
+        // sudah berada di halaman 0 sebelumnya (mis. share diterima sementara
+        // pengguna sedang membuka tab Peta) - dicari langsung lewat tag
+        // FragmentStateAdapter ("f" + posisi) untuk kasus itu. Aman dipanggil
+        // dua kali: takePendingImportedWaypoints() di SimSession cuma
+        // memberikan hasilnya sekali.
+        Fragment f = getSupportFragmentManager().findFragmentByTag("f0");
+        if (f instanceof MapFragment) ((MapFragment) f).importPendingRouteIfAny();
     }
 
     // Panel kendali mengambang hanya berguna saat aplikasi LAIN yang di depan.

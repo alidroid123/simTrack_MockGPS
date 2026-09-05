@@ -67,6 +67,38 @@ public final class Http {
         }
     }
 
+    /**
+     * Ikuti rantai redirect HTTP secara manual, mengembalikan URL akhir.
+     *
+     * Dipakai untuk tautan pendek (mis. maps.app.goo.gl) yang dibagikan dari
+     * Google Maps - tautan itu sendiri tidak memuat koordinat, cuma header
+     * Location dari respons redirect-nya yang memuat URL panjang dengan
+     * koordinat rute. HEAD dipakai supaya tidak perlu mengunduh body HTML
+     * yang tidak dipakai sama sekali.
+     */
+    public static String resolveRedirect(String urlStr, int maxHops, int timeoutMs) throws IOException {
+        String current = urlStr;
+        for (int i = 0; i < maxHops; i++) {
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL(current).openConnection();
+                c.setInstanceFollowRedirects(false);
+                c.setRequestMethod("HEAD");
+                c.setConnectTimeout(timeoutMs);
+                c.setReadTimeout(timeoutMs);
+                c.setRequestProperty("User-Agent", USER_AGENT);
+                int code = c.getResponseCode();
+                if (code < 300 || code >= 400) return current;
+                String loc = c.getHeaderField("Location");
+                if (loc == null || loc.isEmpty()) return current;
+                current = loc.startsWith("http") ? loc : new URL(new URL(current), loc).toString();
+            } finally {
+                if (c != null) c.disconnect();
+            }
+        }
+        return current;
+    }
+
     private static String readAll(InputStream in) throws IOException {
         if (in == null) return "";
         ByteArrayOutputStream bos = new ByteArrayOutputStream();

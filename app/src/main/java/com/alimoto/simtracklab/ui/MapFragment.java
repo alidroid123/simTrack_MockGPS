@@ -214,6 +214,12 @@ public class MapFragment extends Fragment {
         }
         updateInfo("Ketuk peta untuk menaruh titik - sejak titik ke-2, jalur otomatis "
                 + "menempel ke jalan. Tekan lama untuk undo titik terakhir.");
+
+        // Kalau layar ini baru dibuat KARENA menerima rute yang dibagikan
+        // (lihat importPendingRouteIfAny()), timpa apa pun yang barusan
+        // dipulihkan dari SimSession.getRoute() di atas - rute baru yang
+        // sengaja dibagikan pengguna lebih diutamakan daripada sesi lama.
+        importPendingRouteIfAny();
     }
 
     // ----------------------------------------------------------- waypoints
@@ -763,8 +769,46 @@ public class MapFragment extends Fragment {
         if (isAdded() && getActivity() != null) getActivity().runOnUiThread(r);
     }
 
-    @Override public void onResume() { super.onResume(); if (map != null) map.onResume(); }
+    @Override public void onResume() {
+        super.onResume();
+        if (map != null) map.onResume();
+        // Menutupi kasus layar ini sudah hidup (mis. sedang di tab lain) saat
+        // share diterima - onViewCreated() tidak terpanggil ulang untuk itu,
+        // tapi ViewPager2 selalu membawa fragment ini ke RESUMED begitu
+        // MainActivity berpindah ke tab Peta, jadi pengecekan di sini cukup.
+        importPendingRouteIfAny();
+    }
     @Override public void onPause()  { super.onPause();  if (map != null) map.onPause(); }
+
+    // -------------------------------------------------------------- impor
+
+    /**
+     * Konsumsi titik hasil berbagi rute (mis. dari Google Maps) yang
+     * dititipkan {@link MainActivity#handleShareIntent} lewat
+     * {@link SimSession#takePendingImportedWaypoints()}. Dipanggil dari
+     * onViewCreated() DAN onResume() - lihat catatan di masing-masing -
+     * "take" pada SimSession memastikan titik yang sama tidak pernah
+     * terpasang dua kali walau keduanya sempat memanggil ini untuk
+     * peristiwa yang sama.
+     */
+    public void importPendingRouteIfAny() {
+        List<RoutePoint> pts = SimSession.get().takePendingImportedWaypoints();
+        if (pts == null || pts.size() < 2) return;
+
+        for (Marker m : markers) map.getOverlays().remove(m);
+        markers.clear();
+        waypoints.clear();
+        outAndBackActive = false;
+        if (itemOutBack != null) itemOutBack.setActive(false);
+
+        for (RoutePoint p : pts) addWaypoint(new GeoPoint(p.lat, p.lon));
+
+        double sumLat = 0, sumLon = 0;
+        for (RoutePoint p : pts) { sumLat += p.lat; sumLon += p.lon; }
+        map.getController().animateTo(new GeoPoint(sumLat / pts.size(), sumLon / pts.size()));
+
+        toast("Rute dari berbagi dimuat (" + pts.size() + " titik).");
+    }
 
     @Override public void onDestroy() {
         io.shutdownNow();
