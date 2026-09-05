@@ -28,7 +28,8 @@ public final class TcxWriter {
         StringBuilder sb = new StringBuilder(act.samples.size() * 320 + 2048);
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
           .append("<TrainingCenterDatabase xmlns=\"http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2\"\n")
-          .append("  xmlns:ns3=\"http://www.garmin.com/xmlschemas/ActivityExtension/v2\">\n")
+          .append("  xmlns:ns3=\"http://www.garmin.com/xmlschemas/ActivityExtension/v2\"\n")
+          .append("  xmlns:simlab=\"https://simtracklab.local/ns/1\">\n")
           .append("  <Activities>\n    <Activity Sport=\"").append(sport).append("\">\n")
           .append("      <Id>").append(iso.format(new Date(act.summary.startEpochMs))).append("</Id>\n")
           .append("      <Lap StartTime=\"").append(iso.format(new Date(act.summary.startEpochMs))).append("\">\n")
@@ -67,8 +68,26 @@ public final class TcxWriter {
               .append("          </Trackpoint>\n");
         }
 
-        sb.append("        </Track>\n      </Lap>\n")
-          .append("      <Creator xsi:type=\"Device_t\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n")
+        sb.append("        </Track>\n      </Lap>\n");
+        // Skema TCX v2 (ActivityT): Notes lalu Extensions WAJIB di antara Lap
+        // terakhir dan Creator, urutan lain ditolak validator schema-strict.
+        // Notes = teks polos yang ditampilkan apa adanya oleh banyak alat
+        // analisis (beda dari Extensions, yang kebanyakan diam-diam
+        // diabaikan parser yang tidak mengenal namespace-nya) - dua lapis
+        // ini yang sudah dipakai GPX (lihat GpxWriter), disamakan di sini
+        // supaya toggle "Sertakan penanda data sintetis" konsisten di GPX,
+        // TCX, dan JSON - sebelumnya TCX satu-satunya format yang diam-diam
+        // tidak pernah menandai apa pun, apa pun posisi togglenya.
+        if (act.config != null && act.config.stampSyntheticMetadata) {
+            sb.append("      <Notes>Data sintetis dari SimTrackLab - bukan aktivitas GPS sungguhan.</Notes>\n")
+              .append("      <Extensions>\n")
+              .append("        <simlab:Synthetic>true</simlab:Synthetic>\n")
+              .append("        <simlab:Generator>").append(GpxWriter.esc(act.generatorVersion)).append("</simlab:Generator>\n")
+              .append("        <simlab:Dataset>").append(GpxWriter.esc(act.config.datasetLabel)).append("</simlab:Dataset>\n")
+              .append("        <simlab:Seed>").append(act.config.seed).append("</simlab:Seed>\n")
+              .append("      </Extensions>\n");
+        }
+        sb.append("      <Creator xsi:type=\"Device_t\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n")
           .append("        <Name>").append(GpxWriter.esc(act.generatorVersion)).append("</Name>\n")
           .append("      </Creator>\n")
           .append("    </Activity>\n  </Activities>\n</TrainingCenterDatabase>\n");
