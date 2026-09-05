@@ -64,7 +64,13 @@ public final class TcxWriter {
               .append(String.format(Locale.US, "<ns3:Speed>%.3f</ns3:Speed>", s.speedMs));
             if (!bike && s.cadence > 0) sb.append("<ns3:RunCadence>").append(Math.min(254, s.cadence)).append("</ns3:RunCadence>");
             if (s.powerW > 0) sb.append("<ns3:Watts>").append(Math.round(s.powerW)).append("</ns3:Watts>");
-            sb.append("</ns3:TPX></Extensions>\n")
+            sb.append("</ns3:TPX>");
+            // ns3:TPX (ActivityExtension v2) resmi cuma menerima Speed/Watts/
+            // RunCadence - langkah kumulatif ditaruh sebagai sibling
+            // namespace sendiri (simlab) di dalam Extensions yang sama,
+            // bukan dipaksa jadi child ns3:TPX yang tidak dikenalinya.
+            if (s.steps > 0) sb.append("<simlab:Steps>").append(s.steps).append("</simlab:Steps>");
+            sb.append("</Extensions>\n")
               .append("          </Trackpoint>\n");
         }
 

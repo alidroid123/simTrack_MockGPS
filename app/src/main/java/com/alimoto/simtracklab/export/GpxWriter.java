@@ -57,7 +57,14 @@ public final class GpxWriter {
               .append(String.format(Locale.US, "%.1f",
                       act.config != null ? act.config.environment.temperatureC : 25.0))
               .append("</gpxtpx:atemp>");
-            sb.append("</gpxtpx:TrackPointExtension></extensions>\n");
+            sb.append("</gpxtpx:TrackPointExtension>");
+            // gpxtpx:TrackPointExtension resmi cuma menerima hr/cad/speed/temp -
+            // langkah kumulatif ditaruh sebagai sibling namespace sendiri
+            // (simlab), bukan dipaksa masuk ke dalamnya, supaya parser yang
+            // strict terhadap skema Garmin itu tidak menolak/mengabaikan
+            // seluruh blok cuma karena satu child yang tidak dikenal.
+            if (s.steps > 0) sb.append("<simlab:steps>").append(s.steps).append("</simlab:steps>");
+            sb.append("</extensions>\n");
             sb.append("      </trkpt>\n");
         }
 

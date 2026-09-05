@@ -136,6 +136,7 @@ public final class JsonExporter {
         arr(sb, "heartrate", ss, s -> (double) s.heartRate); sb.append(',');
         arr(sb, "cadence", ss, s -> (double) s.cadence); sb.append(',');
         arr(sb, "watts", ss, s -> round(s.powerW, 1)); sb.append(',');
+        arr(sb, "steps", ss, s -> (double) s.steps); sb.append(',');
         arr(sb, "accuracy", ss, s -> round(s.accuracyM, 1)); sb.append(',');
         arr(sb, "moving", ss, s -> s.moving ? 1.0 : 0.0);
         sb.append('}');
