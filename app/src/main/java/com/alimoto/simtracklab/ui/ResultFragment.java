@@ -57,6 +57,10 @@ public class ResultFragment extends Fragment {
     private AppPrefs prefs;
     private ActivityStore.Saved lastSaved;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    /** activityId terakhir yang chart-nya sudah digambar - dipakai membedakan
+     *  "pengguna kembali ke tab ini, aktivitas masih sama" (zoom dipertahankan)
+     *  dari "ada hasil simulasi baru" (zoom mesti direset - lihat refresh()). */
+    private String renderedActivityId;
 
     @Nullable @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup c, @Nullable Bundle b) {
@@ -115,7 +119,17 @@ public class ResultFragment extends Fragment {
             zoneBox = f.zoneBar(zoneBox, new double[5], ZONE_NAMES);
             metaView.setText("Jalankan simulasi dulu di tab Simulasi.");
             chart.clear();
+            renderedActivityId = null;
             return;
+        }
+        // refresh() juga terpanggil tiap kali tab ini dibuka lagi (onResume)
+        // walau aktivitasnya belum berganti - chart.clear() di sini HANYA
+        // saat activityId benar-benar berbeda dari yang terakhir digambar,
+        // supaya zoom yang sedang dipakai pengguna tidak ikut hilang cuma
+        // karena berpindah tab lalu kembali lagi.
+        if (!act.summary.activityId.equals(renderedActivityId)) {
+            chart.clear();
+            renderedActivityId = act.summary.activityId;
         }
         statsBox = f.statTiles(statsBox, tiles(act));
         zoneBox = f.zoneBar(zoneBox, act.summary.hrZoneSeconds, ZONE_NAMES);

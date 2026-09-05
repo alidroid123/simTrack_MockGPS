@@ -10,6 +10,7 @@ import android.graphics.Path;
 import android.graphics.Shader;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 
 import androidx.annotation.Nullable;
@@ -26,11 +27,17 @@ import java.util.Locale;
  * dinormalisasi, jadi tiga besaran dengan satuan berbeda tetap bisa
  * ditumpuk dan dibandingkan bentuknya.
  *
- * Seret jari di area grafik untuk "scrub": garis panduan vertikal muncul di
- * posisi sentuh, dan baris legenda di atas berganti dari rentang nilai
- * menjadi nilai persis di titik itu untuk tiap seri.
+ * Seret SATU jari di area grafik untuk "scrub": garis panduan vertikal
+ * muncul di posisi sentuh, dan baris legenda di atas berganti dari rentang
+ * nilai menjadi nilai persis di titik itu untuk tiap seri.
+ *
+ * Cubit DUA jari untuk zoom horizontal ke jendela waktu tertentu - sumbu-y
+ * ikut menyesuaikan ke nilai tertinggi/terendah DI DALAM jendela yang
+ * terlihat saja, bukan seluruh sesi, supaya bentuk kurva yang di-zoom tetap
+ * memakai ruang vertikal penuh. Ikon lingkaran muncul di pojok kanan atas
+ * selama sedang di-zoom - ketuk untuk kembali ke tampilan penuh.
  */
-public class ChartView extends View {
+public class ChartView extends View implements ScaleGestureDetector.OnScaleGestureListener {
 
     public static class Series {
         public final String label;
@@ -50,15 +57,17 @@ public class ChartView extends View {
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint scrubPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    /** Latar balon waktu yang mengikuti jari saat scrub - lihat drawTimeBubble(). */
+    /** Latar balon waktu (scrub) dan ikon reset zoom - lihat drawTimeBubble()/drawResetIcon(). */
     private final Paint bubblePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
+    private final ScaleGestureDetector scaleDetector;
 
     private int maxPoints = 900;
     private int gridColor = Color.parseColor("#22000000");
     private int labelColor = Color.parseColor("#99000000");
 
-    /** Posisi seret jari, 0..1 sepanjang sumbu-x; null = tidak sedang di-scrub. */
+    /** Posisi seret jari, 0..1 sepanjang LEBAR LAYAR saat ini (bukan seluruh
+     *  data - lihat visibleRange()); null = tidak sedang di-scrub. */
     private Float scrubFraction = null;
 
     /** Rentang waktu yang diwakili seluruh seri saat ini (detik), dari titik
@@ -66,10 +75,17 @@ public class ChartView extends View {
      *  di bawah grafik. 0 = jangan gambar sumbu waktu (mis. belum ada data). */
     private double durationSec = 0;
 
+    /** Jendela zoom saat ini, sebagai fraksi 0..1 dari SELURUH data (bukan
+     *  layar). (0,1) = tampilan penuh, belum di-zoom. */
+    private float zoomStart = 0f, zoomEnd = 1f;
+    private static final float MIN_ZOOM_WINDOW = 0.02f;
+    private static final float ICON_RADIUS_DP = 11f;
+
     public ChartView(Context c) { this(c, null); }
 
     public ChartView(Context c, @Nullable AttributeSet a) {
         super(c, a);
+        scaleDetector = new ScaleGestureDetector(c, this);
         linePaint.setStyle(Paint.Style.STROKE);
         linePaint.setStrokeWidth(dp(2f));
         linePaint.setStrokeCap(Paint.Cap.ROUND);
@@ -93,6 +109,12 @@ public class ChartView extends View {
         series.clear();
         if (s != null) series.addAll(s);
         scrubFraction = null;
+        // Zoom SENGAJA tidak direset di sini - dipanggil berulang kali saat
+        // simulasi real-time masih berjalan (seri terus bertambah panjang),
+        // dan mereset zoom tiap panggilan berarti pengguna tidak pernah bisa
+        // mempertahankan zoom sambil sesi berjalan. Data yang benar-benar
+        // baru (sesi baru, hasil berbeda) harus memanggil clear() dulu -
+        // lihat SimulateFragment.resetSeries() dan ResultFragment.refresh().
         invalidate();
     }
 
@@ -109,11 +131,14 @@ public class ChartView extends View {
         series.clear();
         scrubFraction = null;
         durationSec = 0;
+        zoomStart = 0f; zoomEnd = 1f;
         invalidate();
     }
 
     /** Batas jumlah titik yang digambar; data lebih panjang akan di-downsample. */
     public void setMaxPoints(int n) { this.maxPoints = Math.max(50, n); }
+
+    // -------------------------------------------------------------- sentuh
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
@@ -121,8 +146,27 @@ public class ChartView extends View {
         for (Series s : series) if (s.values.size() >= 2) { hasData = true; break; }
         if (!hasData) return false;
 
+        scaleDetector.onTouchEvent(event);
+
+        // Sedang mencubit (atau baru saja, sampai gesture-nya resmi selesai) -
+        // jangan diproses sebagai scrub sama sekali, supaya jari kedua yang
+        // turun/naik di tengah cubitan tidak melompatkan garis panduan scrub.
+        if (event.getPointerCount() > 1 || scaleDetector.isInProgress()) {
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+            if (scrubFraction != null) { scrubFraction = null; invalidate(); }
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+            }
+            return true;
+        }
+
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                if (isZoomed() && isInsideResetIcon(event.getX(), event.getY())) {
+                    resetZoom();
+                    return true;
+                }
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 updateScrub(event.getX());
                 return true;
@@ -147,6 +191,67 @@ public class ChartView extends View {
         scrubFraction = Math.max(0f, Math.min(1f, (x - padL) / w));
         invalidate();
     }
+
+    // ---------------------------------------------------------------- zoom
+
+    private boolean isZoomed() {
+        return zoomStart > 0.001f || zoomEnd < 0.999f;
+    }
+
+    public void resetZoom() {
+        if (!isZoomed()) return;
+        zoomStart = 0f;
+        zoomEnd = 1f;
+        invalidate();
+    }
+
+    @Override
+    public boolean onScaleBegin(ScaleGestureDetector detector) { return true; }
+
+    @Override
+    public void onScaleEnd(ScaleGestureDetector detector) { }
+
+    /**
+     * Perbesar/perkecil jendela [zoomStart, zoomEnd] di sekitar titik fokus
+     * cubitan, supaya data yang sedang ada di bawah jari tetap di bawah jari
+     * (bukan melompat) selagi dicubit.
+     */
+    @Override
+    public boolean onScale(ScaleGestureDetector detector) {
+        float padL = dp(6), padR = dp(6);
+        float w = getWidth() - padL - padR;
+        if (w <= 0) return true;
+
+        float screenFrac = Math.max(0f, Math.min(1f, (detector.getFocusX() - padL) / w));
+        float absFocus = zoomStart + screenFrac * (zoomEnd - zoomStart);
+
+        float newWindow = (zoomEnd - zoomStart) / detector.getScaleFactor();
+        newWindow = Math.max(MIN_ZOOM_WINDOW, Math.min(1f, newWindow));
+
+        float newStart = absFocus - screenFrac * newWindow;
+        float newEnd = newStart + newWindow;
+        if (newStart < 0f) { newEnd -= newStart; newStart = 0f; }
+        if (newEnd > 1f) { newStart -= (newEnd - 1f); newEnd = 1f; }
+
+        zoomStart = Math.max(0f, newStart);
+        zoomEnd = Math.min(1f, newEnd);
+        scrubFraction = null; // posisi lama sudah tidak berarti di jendela baru
+        invalidate();
+        return true;
+    }
+
+    /** Rentang indeks [start, end] (inklusif) dari panjang seri {@code n}
+     *  yang sedang terlihat di jendela zoom saat ini - selalu setidaknya 2
+     *  indeks berbeda supaya penggambaran garis tidak pernah dibagi nol. */
+    private int[] visibleRange(int n) {
+        int visStart = (int) Math.floor(zoomStart * (n - 1));
+        int visEnd = (int) Math.ceil(zoomEnd * (n - 1));
+        visStart = Math.max(0, Math.min(n - 2, visStart));
+        visEnd = Math.max(visStart + 1, Math.min(n - 1, visEnd));
+        return new int[]{visStart, visEnd};
+    }
+
+    // ---------------------------------------------------------------- gambar
 
     @Override
     protected void onDraw(Canvas canvas) {
@@ -177,21 +282,40 @@ public class ChartView extends View {
         for (Series s : series) {
             if (s.values.size() < 2) continue;
 
+            int n = s.values.size();
+            int[] vis = visibleRange(n);
+            int visStart = vis[0], visEnd = vis[1];
+            int visibleN = visEnd - visStart + 1;
+
             float min = Float.MAX_VALUE, max = -Float.MAX_VALUE;
-            for (float v : s.values) { if (v < min) min = v; if (v > max) max = v; }
-            if (max - min < 1e-3f) { max = min + 1f; }
+            for (int i = visStart; i <= visEnd; i++) {
+                float v = s.values.get(i);
+                if (v < min) min = v;
+                if (v > max) max = v;
+            }
+            if (max - min < 1e-3f) max = min + 1f;
             float range = max - min;
 
-            int n = s.values.size();
-            int stride = Math.max(1, n / maxPoints);
+            int stride = Math.max(1, visibleN / maxPoints);
             path.reset();
             boolean first = true;
             float xFirst = padL, xLast = padL;
-            for (int i = 0; i < n; i += stride) {
-                float x = padL + w * (i / (float) (n - 1));
+            int lastDrawn = visStart;
+            for (int i = visStart; i <= visEnd; i += stride) {
+                float x = padL + w * ((i - visStart) / (float) Math.max(1, visibleN - 1));
                 float y = padT + h - h * ((s.values.get(i) - min) / range);
                 if (first) { path.moveTo(x, y); xFirst = x; first = false; }
                 else path.lineTo(x, y);
+                xLast = x;
+                lastDrawn = i;
+            }
+            // Stride bisa melompati indeks terakhir jendela persis - selalu
+            // tutup dengan titik akhir yang sesungguhnya supaya ujung kurva
+            // tidak terpotong sebelum tepi kanan jendela zoom.
+            if (lastDrawn != visEnd) {
+                float x = padL + w;
+                float y = padT + h - h * ((s.values.get(visEnd) - min) / range);
+                path.lineTo(x, y);
                 xLast = x;
             }
 
@@ -210,21 +334,20 @@ public class ChartView extends View {
 
             textPaint.setColor(s.color);
             String txt;
+            int scrubIdx = -1;
             if (scrubFraction != null) {
-                int idx = Math.round(scrubFraction * (n - 1));
-                idx = Math.max(0, Math.min(n - 1, idx));
-                txt = String.format(Locale.US, "%s %.0f%s", s.label, s.values.get(idx), s.unit);
+                scrubIdx = visStart + Math.round(scrubFraction * (visibleN - 1));
+                scrubIdx = Math.max(visStart, Math.min(visEnd, scrubIdx));
+                txt = String.format(Locale.US, "%s %.0f%s", s.label, s.values.get(scrubIdx), s.unit);
             } else {
                 txt = String.format(Locale.US, "%s %.0f-%.0f%s", s.label, min, max, s.unit);
             }
             canvas.drawText(txt, legendX, dp(13), textPaint);
             legendX += textPaint.measureText(txt) + dp(12);
 
-            if (scrubFraction != null) {
-                int idx = Math.round(scrubFraction * (n - 1));
-                idx = Math.max(0, Math.min(n - 1, idx));
-                float dotX = padL + w * (idx / (float) (n - 1));
-                float dotY = padT + h - h * ((s.values.get(idx) - min) / range);
+            if (scrubIdx >= 0) {
+                float dotX = padL + w * ((scrubIdx - visStart) / (float) Math.max(1, visibleN - 1));
+                float dotY = padT + h - h * ((s.values.get(scrubIdx) - min) / range);
                 canvas.drawCircle(dotX, dotY, dp(3f), linePaint);
             }
         }
@@ -236,24 +359,29 @@ public class ChartView extends View {
         }
 
         drawTimeAxis(canvas, padL, padT, w, h);
+        drawResetIcon(canvas);
     }
 
     /**
-     * Tanpa scrub: empat label jam:menit:detik tetap di bawah grafik (awal,
-     * 1/3, 2/3, akhir) - gambaran umum rentang waktu sesi.
+     * Tanpa scrub: empat label jam:menit:detik tetap di bawah grafik, dari
+     * awal sampai akhir JENDELA ZOOM saat ini (seluruh sesi kalau belum
+     * di-zoom) - gambaran umum rentang waktu yang sedang terlihat.
      *
      * Sedang di-scrub: diganti SATU popup yang mengikuti posisi jari persis
-     * di bawah garis panduan vertikal, menunjukkan waktu TEPAT di titik yang
-     * sedang disentuh - sinkron dengan legenda di atas yang juga berganti
-     * dari rentang ke nilai persis saat scrub aktif.
+     * di bawah garis panduan vertikal, menunjukkan waktu + pace TEPAT di
+     * titik itu - sinkron dengan legenda di atas yang juga berganti dari
+     * rentang ke nilai persis saat scrub aktif.
      */
     private void drawTimeAxis(Canvas canvas, float padL, float padT, float w, float h) {
         if (durationSec <= 0) return;
+        double windowStart = durationSec * zoomStart;
+        double windowEnd = durationSec * zoomEnd;
         float y = padT + h + dp(14);
 
         if (scrubFraction != null) {
             float x = padL + w * scrubFraction;
-            String label = hms(durationSec * scrubFraction);
+            double t = windowStart + scrubFraction * (windowEnd - windowStart);
+            String label = hms(t);
             String pace = paceAtScrub();
             if (pace != null) label += "   " + pace + "/km";
             drawTimeBubble(canvas, x, y, label, padL, padL + w);
@@ -268,7 +396,7 @@ public class ChartView extends View {
             if (i == 0) textPaint.setTextAlign(Paint.Align.LEFT);
             else if (i == ticks - 1) textPaint.setTextAlign(Paint.Align.RIGHT);
             else textPaint.setTextAlign(Paint.Align.CENTER);
-            canvas.drawText(hms(durationSec * frac), x, y, textPaint);
+            canvas.drawText(hms(windowStart + frac * (windowEnd - windowStart)), x, y, textPaint);
         }
         textPaint.setTextAlign(Paint.Align.LEFT);
     }
@@ -292,6 +420,36 @@ public class ChartView extends View {
         canvas.drawText(label, left + padX, y, textPaint);
     }
 
+    /** Ikon bulat kecil di pojok kanan atas, cuma tampil selagi di-zoom -
+     *  ketuk (lihat isInsideResetIcon() di onTouchEvent) untuk kembali ke
+     *  tampilan penuh. Simbol "reset" dipakai apa adanya lewat drawText,
+     *  konsisten dengan gaya ikon unicode yang sudah dipakai di seluruh app
+     *  (lihat SimulationService) - tidak perlu drawable/dependensi baru. */
+    private void drawResetIcon(Canvas canvas) {
+        if (!isZoomed()) return;
+        float cx = resetIconCenterX(), cy = resetIconCenterY(), r = dp(ICON_RADIUS_DP);
+
+        bubblePaint.setColor(labelColor | 0xFF000000);
+        canvas.drawCircle(cx, cy, r, bubblePaint);
+
+        float savedSize = textPaint.getTextSize();
+        textPaint.setTextAlign(Paint.Align.CENTER);
+        textPaint.setColor(Color.WHITE);
+        textPaint.setTextSize(dp(13f));
+        canvas.drawText("↺", cx, cy + dp(4.5f), textPaint);
+        textPaint.setTextSize(savedSize);
+        textPaint.setTextAlign(Paint.Align.LEFT);
+    }
+
+    private float resetIconCenterX() { return getWidth() - dp(6) - dp(ICON_RADIUS_DP); }
+    private float resetIconCenterY() { return dp(9); }
+
+    private boolean isInsideResetIcon(float x, float y) {
+        float r = dp(ICON_RADIUS_DP) + dp(6); // toleransi ketuk sedikit lebih besar dari gambarnya
+        float dx = x - resetIconCenterX(), dy = y - resetIconCenterY();
+        return dx * dx + dy * dy <= r * r;
+    }
+
     /**
      * Pace (menit:detik per km) di titik yang sedang di-scrub, dihitung dari
      * nilai seri "Kecepatan" (km/j) pada indeks yang sama - rumus sama
@@ -311,8 +469,13 @@ public class ChartView extends View {
         for (Series s : series) if ("Kecepatan".equals(s.label)) { sp = s; break; }
         if (sp == null || sp.values.size() < 2) return null;
 
-        int idx = Math.round(scrubFraction * (sp.values.size() - 1));
-        idx = Math.max(0, Math.min(sp.values.size() - 1, idx));
+        int n = sp.values.size();
+        int[] vis = visibleRange(n);
+        int visStart = vis[0], visEnd = vis[1];
+        int visibleN = visEnd - visStart + 1;
+
+        int idx = visStart + Math.round(scrubFraction * (visibleN - 1));
+        idx = Math.max(visStart, Math.min(visEnd, idx));
         double kmh = sp.values.get(idx);
         if (kmh < 0.72) return "--:--"; // setara speedMs < 0.2, ambang "diam" yang sama dipakai di seluruh app
 
