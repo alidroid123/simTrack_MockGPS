@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_status_person">
+    <target
+        android:name="front_leg"
+        android:animation="@animator/anim_leg_front_walk" />
+    <target
+        android:name="back_leg"
+        android:animation="@animator/anim_leg_back_walk" />
+    <target
+        android:name="front_arm"
+        android:animation="@animator/anim_arm_front_walk" />
+    <target
+        android:name="back_arm"
+        android:animation="@animator/anim_arm_back_walk" />
+</animated-vector>

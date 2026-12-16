@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Berlawanan fase dengan anim_leg_front_walk: saat kaki depan maju,
+     lengan sisi yang sama justru mundur. -->
+<objectAnimator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:propertyName="rotation"
+    android:valueFrom="11"
+    android:valueTo="-11"
+    android:duration="550"
+    android:repeatCount="infinite"
+    android:repeatMode="reverse"
+    android:interpolator="@android:interpolator/accelerate_decelerate" />

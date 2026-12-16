@@ -1,14 +1,16 @@
-# SimTrack Lab
+# TrailPulse
 
 Aplikasi Android (Java) untuk **membangkitkan aktivitas olahraga sintetis yang
 masuk akal secara fisiologis** — pilih jalur di peta, atur profil atlet dan pola
 usaha, lalu aplikasi menghasilkan jejak GPS + detak jantung + cadence + power +
-kalori per detik, mengekspornya ke GPX/TCX/JSON, dan mengirimkannya ke backend
-Anda sendiri.
+kalori per detik, lalu mengekspornya ke TCX. Selain aktivitas
+berbasis rute (jalan, lari, sepeda, ...), ada **Workout** — latihan di tempat
+tanpa rute (HIIT, Tabata, angkat beban, treadmill, sepeda statis, rowing, yoga,
+dll.) lengkap dengan ronde, set, repetisi, beban, dan setelan alat.
 
 Dipakai untuk: mengembangkan dan menguji aplikasi pelacak aktivitas buatan
-sendiri tanpa harus benar-benar lari 20 km tiap kali menguji, dan untuk memberi
-makan pipeline deteksi di sisi server dengan data yang bentuknya terkendali.
+sendiri tanpa harus benar-benar lari 20 km tiap kali menguji, dan untuk
+membuat dataset uji yang bentuknya terkendali.
 
 ---
 
@@ -17,15 +19,16 @@ makan pipeline deteksi di sisi server dengan data yang bentuknya terkendali.
 Hasil simulasi bisa keluar lewat tiga jalur, dan ketiganya punya sifat yang
 sangat berbeda. Pilih sesuai yang mau Anda uji.
 
-### 1. Berkas & HTTP — menguji backend
+### 1. Berkas — menguji parser & analisis
 
-GPX / TCX / JSON, atau POST langsung ke endpoint Anda. Tidak menyentuh apa pun
-di luar aplikasi ini. Ini jalur untuk menguji parser, aturan validasi, logika
-deteksi, dan dashboard di server.
+TCX, disimpan atau dibagikan dari halaman **Hasil** dan **Riwayat**. Tidak
+menyentuh apa pun di luar aplikasi ini. Ini jalur untuk menguji parser, aturan
+validasi, dan analisis Anda sendiri.
 
 ### 2. Lokasi tiruan tingkat sistem — menguji aplikasi Android Anda
 
-Tab **Sistem** → "Aktifkan lokasi tiruan". Memakai API resmi Android
+Halaman **Perangkat** (mode Lanjutan) → "Aktifkan lokasi tiruan", atau sakelar
+"Kirim posisi sebagai lokasi tiruan HP" di halaman Simulasi (mode Sederhana). Memakai API resmi Android
 (`LocationManager.addTestProvider` / `setTestProviderLocation`) yang memang
 disediakan platform supaya pengembang bisa menguji aplikasi berbasis lokasi
 tanpa berpindah tempat. Posisi disuntikkan ke provider `gps`, `network`, dan
@@ -35,10 +38,10 @@ tanpa berpindah tempat. Posisi disuntikkan ke provider `gps`, `network`, dan
 Syarat di perangkat:
 
 1. Opsi pengembang aktif
-2. Opsi pengembang → **"Pilih aplikasi lokasi tiruan"** → SimTrack Lab
+2. Opsi pengembang → **"Pilih aplikasi lokasi tiruan"** → TrailPulse
 3. Izin lokasi presisi diberikan ke aplikasi ini
 
-Tombol "Cek kesiapan" di tab Sistem memeriksa ketiganya dan menyebutkan mana
+Tombol "Cek kesiapan" di halaman Perangkat / Simulasi memeriksa ketiganya dan menyebutkan mana
 yang kurang.
 
 > **Yang harus disadari:** selama menyala, posisi ini terbaca oleh **semua**
@@ -55,7 +58,7 @@ mustahil di aplikasi penerima.
 
 ### 3. BLE Heart Rate — menguji jalur sensor
 
-Tab **Sistem** → "Siarkan BPM lewat BLE". HP menjadi peripheral Bluetooth LE
+Halaman **Perangkat** → "Siarkan BPM lewat BLE" (atau sakelarnya di halaman Simulasi). HP menjadi peripheral Bluetooth LE
 yang mengimplementasikan **Heart Rate Service** resmi Bluetooth SIG
 (UUID `0x180D`). Bagi aplikasi kebugaran mana pun, perangkat ini tampak persis
 seperti chest strap: dipindai, dipasangkan, lalu berlangganan notifikasi
@@ -66,7 +69,7 @@ Dua batasan yang nyata dan tidak bisa dihindari:
 
 - Stack Bluetooth Android umumnya **tidak** memantulkan siaran ke dirinya
   sendiri. Aplikasi di HP yang sama biasanya tidak akan menemukan peripheral
-  ini. Jalankan SimTrack Lab di satu HP, aplikasi yang diuji di HP kedua.
+  ini. Jalankan TrailPulse di satu HP, aplikasi yang diuji di HP kedua.
 - Sebagian chipset tidak mendukung mode peripheral sama sekali. Kalau
   `isMultipleAdvertisementSupported()` bernilai false, perangkat itu memang
   tidak bisa, dan aplikasi akan mengatakannya.
@@ -87,13 +90,13 @@ Setiap keluaran berkas dan HTTP membawa penanda `synthetic: true`, label
 dataset, dan seed, supaya data uji tidak pernah tertukar dengan data sungguhan
 di basis data Anda. Penanda ini bisa dimatikan lewat setelan, khusus untuk
 menguji apakah detektor Anda tetap bekerja tanpa petunjuk metadata. Di sisi
-BLE, karakteristik Manufacturer Name menyebut `SimTrack Lab (synthetic)`.
+BLE, karakteristik Manufacturer Name menyebut `TrailPulse (synthetic)`.
 
 ---
 
 ## Cara build
 
-1. Buka folder `SimTrackLab/` di Android Studio (Ladybug atau lebih baru).
+1. Buka folder `TrailPulse/` di Android Studio (Ladybug atau lebih baru).
 2. Biarkan Gradle sync — semua dependensi diambil dari Maven Central & Google.
 3. Run ke perangkat / emulator. `minSdk 24`, `targetSdk 35`.
 
@@ -104,7 +107,7 @@ Dari command line (butuh Android SDK terpasang dan `local.properties` yang
 menunjuk ke sana):
 
 ```bash
-cd SimTrackLab
+cd TrailPulse
 gradle wrapper        # sekali saja, untuk membuat ./gradlew
 ./gradlew assembleDebug
 ```
@@ -113,14 +116,76 @@ gradle wrapper        # sekali saja, untuk membuat ./gradlew
 
 ## Alur pemakaian
 
-| Tab | Isi |
+Navigasi memakai bilah bawah (tanpa tab bertingkat). Ikon setelan (⚙) di toolbar
+berpindah antara dua mode; pilihannya tersimpan.
+
+- **Sederhana** (bawaan) — tiga halaman: **Rute → Simulasi → Hasil**. Form
+  hanya memuat setelan inti, profil singkat (umur, jenis kelamin, berat, level
+  kebugaran), dan sakelar keluaran perangkat. Setelan lanjutan tetap dipakai
+  apa adanya dari penyimpanan — tidak ada fungsi yang hilang, hanya disembunyikan.
+- **Lanjutan** — lima halaman: **Rute, Atlet, Simulasi, Hasil, Perangkat**,
+  dengan semua parameter dan dialog konfirmasi berisi ringkasan setelan.
+
+| Halaman | Isi |
 |---|---|
-| **Peta** | Ketuk peta untuk menaruh waypoint. Tekan lama untuk menghapus titik terakhir. "Ikuti jalan" mengirim waypoint ke OSRM agar jalur menempel ke jalan sungguhan. "Ambil elevasi" mengisi ketinggian dari DEM. "Pulang-pergi" melipat rute. "Pakai jalur ini" mengunci rute untuk simulasi. |
-| **Atlet** | Umur, jenis kelamin, berat, tinggi, level kebugaran, rumus HRmax, HR istirahat, VO2max, dan tiga parameter karakter jantung. Panel bawah langsung menampilkan HRmax, HR reserve, VO2max, dan batas kelima zona. |
-| **Simulasi** | Jenis aktivitas, pola usaha, cuaca, realisme GPS, jumlah putaran, seed, label dataset. "Generate langsung" menghitung seluruh sesi seketika. "Putar real-time" menjalankannya 1 sampel/detik lewat foreground service (bisa dipercepat sampai 120x, kecuali saat lokasi tiruan aktif). |
-| **Sistem** | Menyalakan lokasi tiruan tingkat sistem dan siaran BLE Heart Rate. Cek kesiapan, pintasan ke Opsi pengembang, permintaan izin runtime, uji cepat kirim satu titik tanpa menjalankan simulasi, dan panel status yang menyegarkan sendiri (jumlah posisi terkirim, pelanggan BLE, notifikasi, BPM terakhir). |
-| **Hasil** | Ringkasan gaya Strava, grafik HR/kecepatan/elevasi, waktu per zona, tombol simpan GPX+TCX+JSON, bagikan, dan kirim ke server. |
-| **Server** | Endpoint, bearer token, kunci HMAC, base URL OSRM, kirim-otomatis. Ada tombol untuk melihat contoh payload. |
+| **Rute** | Ketuk peta untuk menaruh waypoint, Undo, Kosongkan, Pulang-pergi, "Pakai jalur" (lalu ke Simulasi lewat snackbar). Mode Lanjutan menambah "Ikuti jalan" (OSRM) on/off dan "Gambar bebas". Tidak dibutuhkan untuk Workout. |
+| **Atlet** *(Lanjutan)* | Umur, jenis kelamin, berat, tinggi, level kebugaran, rumus HRmax, HR istirahat, VO2max, dan tiga parameter karakter jantung, dengan panel HRmax/HRR/zona. |
+| **Simulasi** | Jenis aktivitas (termasuk Workout), pola usaha atau parameter workout, perkiraan, monitor langsung. "Generate" menghitung seluruh sesi seketika; "Putar" menjalankannya 1 sampel/detik lewat foreground service. Lanjutan menambah cuaca, realisme GPS, seed, label dataset, percepatan pemutaran. |
+| **Hasil** | Ringkasan (ringkas di Sederhana, lengkap di Lanjutan), grafik, waktu per zona, simpan & bagikan TCX, tombol **Riwayat**. |
+| **Perangkat** *(Lanjutan)* | Lokasi tiruan & BLE Heart Rate: cek kesiapan, izin, uji cepat satu titik, status langsung; base URL OSRM; pintasan ke Mock Lokasi titik statis. |
+
+Menu ⋮ di toolbar: **Rute tersimpan** (ketuk untuk memuat, tombol 🗑 per baris
+atau "Hapus semua" untuk menghapus — juga bisa dibuka dari tombol 🔖 di peta),
+**Riwayat aktivitas**, **Mock Lokasi titik statis**, **Tema tampilan**
+(Ikuti sistem / Terang / Gelap), dan Keluar.
+
+**Simpan di halaman Hasil:** pilih tanggal & jam mulai (detiknya diacak ±75 dtk)
+→ berkas TCX ditulis ke
+`Download/TrailPulse` (Android 10+ lewat MediaStore tanpa izin; Android 7–9
+meminta izin penyimpanan sekali). Salinan internal tetap masuk Riwayat.
+
+### Workout
+
+Pilih jenis **Workout / gym** di halaman Simulasi. Jenis yang tersedia:
+HIIT, Tabata, Circuit, angkat beban, kalistenik, functional, tinju, lompat
+tali, aerobik/senam, yoga, pilates, elliptical, stair climber, treadmill,
+sepeda statis (spinning), dan rowing machine — plus olahraga permainan: tenis
+meja, bulu tangkis, bola voli, sepak takraw, tenis lapangan, padel, squash,
+bola basket, futsal, dan sepak bola. Masing-masing punya nilai bawaan yang
+wajar; tingkat **Ringan / Sedang / Berat** menskalakan intensitas dan beban.
+
+Olahraga permainan berjalan per set/game/babak/kuarter. Di dalam tiap set,
+reli (bola hidup) bergantian dengan jeda antar poin, sesekali jeda panjang
+(time-out, pindah sisi). Tiap reli punya lama, intensitas, kecepatan gerak, dan
+tempo langkah sendiri, jadi HR naik-turun seperti pertandingan sungguhan. Hasil
+mencatat jumlah reli, langkah, dan jarak gerak di lapangan.
+
+Semua durasi diacak sedikit di sekitar angka yang dipilih: fase, istirahat,
+repetisi per set, beban per interval, lama set permainan, dan beberapa detik
+sebelum stop ditekan — tidak pernah pas di menit bulat. Istirahat mengikuti
+tubuh: set beban / jeda antar ronde baru berakhir setelah HR cukup turun (molor
+acak s.d. ±45%), sesi bertimer (HIIT, Tabata, ...) hanya sesekali telat
+beberapa detik, dan di olahraga permainan jeda antar poin molor saat napas
+masih tersengal.
+
+| Parameter (mode Lanjutan) | Berlaku untuk |
+|---|---|
+| Pemanasan / pendinginan (menit) | semua |
+| Ronde/gerakan, interval/set per ronde, kerja & istirahat (detik), istirahat antar ronde | jenis interval & beban |
+| Durasi blok inti (menit), sakelar "Pola interval" | jenis kontinu (yoga, elliptical, treadmill, ...) |
+| Repetisi per set, tempo, beban (kg) | angkat beban, kalistenik |
+| Kecepatan kerja/istirahat (km/j), tanjakan (%) | treadmill (persamaan ACSM) |
+| Daya kerja (W), cadence/stroke rate, daya istirahat (%) | sepeda statis, rowing |
+| Intensitas kerja & istirahat (% HRR) | jenis tanpa alat |
+| Jumlah set/babak, durasi per set (menit), jeda antar set; intensitas saat reli & di sela poin | olahraga permainan |
+
+Mode Sederhana cukup: jenis workout, tingkat, dan jumlah ronde/gerakan (atau
+durasi inti). Posisi dilaporkan diam di **satu titik** yang dipilih di kartu
+"📍 Lokasi workout" (geser peta dengan pin di tengah, "Lokasi saya", atau
+"Samakan dengan awal jalur"); elevasinya diisi otomatis dari Open-Meteo.
+Selama belum dipilih, titiknya mengikuti awal jalur aktif / titik Mock Lokasi. Hasilnya mencatat fase (pemanasan/kerja/istirahat/...),
+waktu kerja, jumlah blok kerja, repetisi dan volume angkat; TCX bersport
+Running/Biking/Other tanpa posisi (cocok untuk sesi indoor).
 
 ---
 
@@ -173,81 +238,33 @@ usaha × 5 level kebugaran × 5 rumus HRmax × umur/berat/tinggi kontinu × cuac
 tiga parameter karakter jantung × seed. Dua profil berbeda pada rute dan usaha
 yang identik menghasilkan jejak HR yang jelas berbeda.
 
-### Keterulangan
+### Setiap aktivitas unik
 
-Seed yang sama + konfigurasi yang sama = jejak yang sama persis, sampai ke digit
-koordinat. Ini yang membuat regression test di sisi server mungkin dilakukan.
+Bawaannya, setiap **Generate** / **Putar** memakai seed acak baru, jadi jeda,
+durasi, reli, repetisi, dan derau HR selalu berbeda walau setelannya sama.
+Jeda di jalan juga mengikuti tubuh: jenisnya diacak (lampu merah/menyeberang,
+minum/tali sepatu — lebih lama saat capek, atau ambil napas yang baru selesai
+setelah HR turun), dan HR yang terlalu lama di ambang batas bisa memaksa
+berhenti sebentar.
+
+Untuk pengujian yang harus bisa diulang, nyalakan **Kunci seed** (mode
+Lanjutan): seed yang sama + konfigurasi yang sama = jejak yang sama persis,
+sampai ke digit koordinat.
 
 ---
 
 ## Format keluaran
 
-- **GPX 1.1** dengan Garmin `TrackPointExtension` (hr, cad, atemp) — diterima
-  Strava, Garmin Connect, Golden Cheetah.
-- **TCX** dengan jarak kumulatif, kecepatan, watt, kalori.
-- **JSON** bergaya *streams* Strava: satu larik per kanal, semuanya sejajar
-  indeksnya. Mudah dimuat langsung ke pandas/numpy.
+Satu-satunya format ekspor adalah **TCX** (Garmin Training Center v2):
+waktu, HR, jarak kumulatif, kecepatan, cadence, watt, dan kalori per titik.
+Total langkah ada di ekstensi Lap resmi Garmin (`ns3:LX/ns3:Steps`, beserta
+AvgSpeed/AvgRunCadence/MaxRunCadence/AvgWatts/MaxWatts); sesi dengan >60.000
+langkah dipecah jadi beberapa Lap karena tipe skemanya maks. 65.535. Workout
+ditulis tanpa `Position` (sesi di satu tempat). Penanda data sintetis
+(Notes + Extensions) mengikuti sakelar di mode Lanjutan.
 
-```jsonc
-{
-  "schemaVersion": 1,
-  "generator": "SimTrackLab/1.0",
-  "provenance": {
-    "synthetic": true,
-    "datasetLabel": "sim-default",
-    "seed": 20260901,
-    "streamHash": "e246fe5e…"
-  },
-  "athlete":     { "ageYears": 30, "sex": "MALE", "hrMax": 187, "hrRest": 64, "vo2max": 43.4, … },
-  "environment": { "temperatureC": 28, "humidityPct": 75, … },
-  "session":     { "activityType": "RUN", "effortPreset": "EASY", "sampleHz": 1, … },
-  "summary":     { "distanceM": 6420, "avgHr": 138, "decouplingPct": 2.6, "hrZoneSeconds": [...], … },
-  "streams":     { "n": 3510, "time": [...], "lat": [...], "lng": [...], "heartrate": [...], "watts": [...] }
-}
-```
-
-Header yang ikut dikirim:
-
-```
-X-SimTrack-Synthetic: true
-X-SimTrack-Dataset:   <label>
-X-SimTrack-Generator: SimTrackLab/1.0
-X-SimTrack-Signature: <HMAC-SHA256 hex atas body mentah>   (bila kunci diisi)
-Authorization:        Bearer <token>                        (bila token diisi)
-```
-
----
-
-## Contoh server penerima
-
-`server-example/receiver.py` — Flask, satu berkas. Memverifikasi HMAC, menyimpan
-payload, dan menjalankan sembilan pemeriksaan plausibilitas sebagai kerangka
-logika deteksi Anda:
-
-```bash
-pip install flask
-SIMTRACK_HMAC=rahasia python server-example/receiver.py
-```
-
-Lalu di tab **Server** aplikasi, isi endpoint dengan
-`http://<ip-lokal-komputer>:8000/v1/activities/ingest` dan kunci HMAC yang sama.
-
-Pemeriksaan yang dijalankan:
-
-| Pemeriksaan | Apa yang ditangkap |
-|---|---|
-| panjang stream seragam | payload cacat |
-| jarak vs koordinat | jarak yang dilaporkan tidak cocok dengan hasil hitung ulang; selisih **0%** justru mencurigakan karena jejak GPS asli selalu lebih panjang |
-| kecepatan puncak & percepatan | lompatan yang tidak mungkin dilakukan tubuh |
-| variabilitas HR | HR datar (sd < 1.5 bpm) berarti dikarang |
-| keterlambatan HR | korelasi silang HR↔kecepatan yang memuncak di lag 0 berarti HR dihitung sebagai fungsi seketika dari kecepatan |
-| aerobic decoupling | 0.0% persis berarti tidak ada cardiac drift sama sekali |
-| presisi koordinat | selisih antar sampel yang berulang menandakan interpolasi murni |
-| profil elevasi | lompatan ketinggian yang tidak realistis |
-
-Catatan penting: pemeriksaan yang sama juga akan menandai **data asli yang
-rusak** — jam kehilangan sinyal, strap HR lepas. Pakai sebagai sinyal berbobot,
-jangan sebagai vonis tunggal.
+Di dalam aplikasi, ringkasan JSON privat disimpan terpisah
+(`files/activities-meta/`) hanya untuk halaman Riwayat — bukan ekspor.
 
 ---
 
@@ -259,12 +276,12 @@ membangkitkan dataset besar di komputer atau memeriksa kalibrasi setelah
 mengubah rumus.
 
 ```bash
-cd SimTrackLab
+cd TrailPulse
 javac -d /tmp/simclasses \
-  $(find app/src/main/java/com/alimoto/simtracklab/model \
-        app/src/main/java/com/alimoto/simtracklab/engine \
-        app/src/main/java/com/alimoto/simtracklab/export -name '*.java') \
-  app/src/main/java/com/alimoto/simtracklab/ble/HeartRateMeasurement.java \
+  $(find app/src/main/java/com/alimoto/trailpulse/model \
+        app/src/main/java/com/alimoto/trailpulse/engine \
+        app/src/main/java/com/alimoto/trailpulse/export -name '*.java') \
+  app/src/main/java/com/alimoto/trailpulse/ble/HeartRateMeasurement.java \
   tools/jvm-harness/*.java
 java -cp /tmp/simclasses EngineTest    # tabel kalibrasi lintas umur & level kebugaran
 java -cp /tmp/simclasses ExportTest    # tulis /tmp/out.gpx, out.tcx, out.json
@@ -276,16 +293,17 @@ java -cp /tmp/simclasses BleHrTest     # verifikasi paket BLE 0x2A37 terhadap sp
 ## Struktur
 
 ```
-app/src/main/java/com/alimoto/simtracklab/
-├── model/      AthleteProfile, ActivityType, EffortPreset, Route, TrackSample, ...
-├── engine/     Physiology, HeartRateModel, PacingModel, RouteWalker, ActivitySimulator, Rng
+app/src/main/java/com/alimoto/trailpulse/
+├── model/      AthleteProfile, ActivityType, EffortPreset, WorkoutKind, WorkoutConfig, Route, TrackSample, ...
+├── engine/     Physiology, HeartRateModel, PacingModel, RouteWalker, ActivitySimulator,
+│               WorkoutSimulator, Simulator (antarmuka bersama), Rng
 ├── route/      OsrmRouteService (snap-to-road), ElevationService, PolylineDecoder, Http
 ├── export/     GpxWriter, TcxWriter, JsonExporter
-├── net/        ActivityUploader (HMAC + bearer)
 ├── ble/        HeartRateGattServer (peripheral 0x180D), HeartRateMeasurement (paket 0x2A37)
-├── data/       AppPrefs, ActivityStore
+├── data/       AppPrefs, ActivityStore, ResultStore, RouteStore
 ├── sim/        SimSession, SimulationService, SystemSinks, MockLocationInjector
-└── ui/         MainActivity + 6 fragment, ChartView, FormBuilder
+├── MainActivity (login + bilah navigasi bawah + mode), SubPageActivity (Riwayat, Mock Lokasi)
+└── ui/         fragment per halaman, ChartView, FormBuilder, BottomActionBar
 ```
 
 Paket `model`, `engine`, `export`, dan kelas `ble/HeartRateMeasurement` sengaja
@@ -294,10 +312,10 @@ bebas dependensi Android, jadi bisa dikompilasi dan diuji dengan `javac` biasa.
 Aliran datanya satu arah:
 
 ```
-Route + SimulationConfig
+Route + SimulationConfig            (Workout: SimulationConfig.workout, tanpa Route)
         │
         ▼
-  ActivitySimulator.tick()  ──►  TrackSample (1 per detik)
+  ActivitySimulator / WorkoutSimulator .tick()  ──►  TrackSample (1 per detik)
         │
         ├──► SimSession.Listener  ──►  UI (grafik, angka langsung)
         │
@@ -306,7 +324,6 @@ Route + SimulationConfig
                                           └── HeartRateGattServer   → notifikasi BLE 0x2A37
 
   setelah selesai: SimulatedActivity ──► GpxWriter / TcxWriter / JsonExporter
-                                     └─► ActivityUploader → backend Anda
 ```
 
 ---
@@ -314,7 +331,7 @@ Route + SimulationConfig
 ## Batasan yang perlu diketahui
 
 - Server demo OSRM publik dibatasi lajunya dan tidak dijamin untuk produksi.
-  Untuk pemakaian rutin, jalankan OSRM sendiri lalu ganti base URL di tab Server.
+  Untuk pemakaian rutin, jalankan OSRM sendiri lalu ganti base URL di halaman Perangkat.
 - Elevasi Open-Meteo berbasis DEM ~90 m; untuk jalanan kota resolusinya kasar,
   jadi profilnya dihaluskan sebelum dipakai.
 - Persamaan ACSM valid pada rentang kecepatan tertentu (jalan 1.9–4 mph, lari
@@ -322,5 +339,5 @@ Route + SimulationConfig
   kemampuan menurut level kebugaran.
 - Running power adalah pendekatan; tidak ada standar terbuka yang disepakati
   untuk daya lari, jadi angkanya sebanding-satu-sama-lain, bukan setara Stryd.
-- `usesCleartextTraffic="true"` aktif supaya endpoint HTTP lokal bisa dipakai
+- `usesCleartextTraffic="true"` aktif supaya OSRM lokal lewat HTTP bisa dipakai
   saat pengembangan. Matikan sebelum rilis.

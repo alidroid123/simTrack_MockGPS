@@ -1,4 +1,4 @@
-import com.alimoto.simtracklab.ble.HeartRateMeasurement;
+import com.alimoto.trailpulse.ble.HeartRateMeasurement;
 import java.util.Locale;
 
 /** Uji paket Heart Rate Measurement terhadap spesifikasi Bluetooth SIG. */

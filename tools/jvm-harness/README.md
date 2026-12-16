@@ -20,10 +20,10 @@ di komputer.
 ```bash
 cd ..                     # ke akar proyek
 javac -d /tmp/simclasses \
-  $(find app/src/main/java/com/alimoto/simtracklab/model \
-        app/src/main/java/com/alimoto/simtracklab/engine \
-        app/src/main/java/com/alimoto/simtracklab/export -name '*.java') \
-  app/src/main/java/com/alimoto/simtracklab/ble/HeartRateMeasurement.java \
+  $(find app/src/main/java/com/alimoto/trailpulse/model \
+        app/src/main/java/com/alimoto/trailpulse/engine \
+        app/src/main/java/com/alimoto/trailpulse/export -name '*.java') \
+  app/src/main/java/com/alimoto/trailpulse/ble/HeartRateMeasurement.java \
   tools/jvm-harness/*.java
 java -cp /tmp/simclasses EngineTest
 java -cp /tmp/simclasses ExportTest

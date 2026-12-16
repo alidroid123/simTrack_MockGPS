@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Amplitudo dibuat lebih kecil dari lengan depan: lengan ini memegang
+     tongkat trekking, jadi ayunannya memang tertahan. -->
+<objectAnimator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:propertyName="rotation"
+    android:valueFrom="-6"
+    android:valueTo="6"
+    android:duration="700"
+    android:repeatCount="infinite"
+    android:repeatMode="reverse"
+    android:interpolator="@android:interpolator/accelerate_decelerate" />

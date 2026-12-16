@@ -1,58 +1,82 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand">#FF3D71</color>
-    <color name="accent">#0A7AFF</color>
-
-    <!-- Turunan brand pink, dipakai tema terang -->
+    <!-- ================================================================
+         Palet "Pulse": koral energik (primer), indigo (sekunder), teal
+         (tersier). Versi gelap ada di values-night/colors.xml dengan nama
+         yang SAMA, jadi tema & kode cukup memakai satu nama warna.
+         ================================================================ -->
+    <color name="brand">#E8364F</color>
     <color name="brand_on">#FFFFFF</color>
-    <color name="brand_container">#FFD9E1</color>
-    <color name="brand_on_container">#3F001A</color>
+    <color name="brand_container">#FFDADD</color>
+    <color name="brand_on_container">#40000C</color>
 
-    <!-- Turunan accent biru, dipakai tema terang -->
+    <color name="accent">#3D5AFE</color>
     <color name="accent_on">#FFFFFF</color>
-    <color name="accent_container">#D6E6FF</color>
-    <color name="accent_on_container">#001C3D</color>
+    <color name="accent_container">#DEE1FF</color>
+    <color name="accent_on_container">#00115A</color>
 
-    <color name="surface_light">#FFFBFA</color>
-    <color name="surface_variant_light">#F2DDE1</color>
-    <color name="on_surface_light">#22181A</color>
-    <color name="on_surface_variant_light">#524347</color>
-    <color name="outline_light">#847377</color>
+    <color name="tertiary">#00957A</color>
+    <color name="tertiary_on">#FFFFFF</color>
+    <color name="tertiary_container">#B4F2E2</color>
+    <color name="tertiary_on_container">#002019</color>
 
-    <!-- Turunan brand/accent, dipakai tema gelap -->
-    <color name="brand_dark">#FFB1C2</color>
-    <color name="brand_on_dark">#5E1133</color>
-    <color name="brand_container_dark">#7D2748</color>
-    <color name="brand_on_container_dark">#FFD9E1</color>
+    <color name="bg">#F3F4FA</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_dim">#E9EAF2</color>
+    <color name="surface_c_lowest">#FFFFFF</color>
+    <color name="surface_c_low">#F8F8FD</color>
+    <color name="surface_c">#F1F2F9</color>
+    <color name="surface_c_high">#EBECF4</color>
+    <color name="surface_c_highest">#E4E5EE</color>
+    <color name="surface_variant">#E3E4EF</color>
+    <color name="on_surface">#171A24</color>
+    <color name="on_surface_variant">#4A4E5E</color>
+    <color name="outline">#7A7F90</color>
+    <color name="outline_variant">#D3D5E2</color>
 
-    <color name="accent_dark">#A9C7FF</color>
-    <color name="accent_on_dark">#00315C</color>
-    <color name="accent_container_dark">#00468A</color>
-    <color name="accent_on_container_dark">#D6E6FF</color>
+    <color name="error">#BA1A1A</color>
+    <color name="error_container">#FFDAD6</color>
+    <color name="on_error_container">#410002</color>
 
-    <color name="surface_dark">#19110F</color>
-    <color name="surface_variant_dark">#524347</color>
-    <color name="on_surface_dark">#EDE0E1</color>
-    <color name="on_surface_variant_dark">#D6C2C6</color>
-    <color name="outline_dark">#9E8C90</color>
+    <!-- Gradasi header (toolbar + status bar) -->
+    <color name="header_start">#FF3D6E</color>
+    <color name="header_mid">#FF5A4E</color>
+    <color name="header_end">#FF9A3C</color>
+
+    <!-- Gradasi banner hero per halaman -->
+    <color name="hero_sim_start">#FF3D6E</color>
+    <color name="hero_sim_end">#FF9A3C</color>
+    <color name="hero_result_start">#4F46E5</color>
+    <color name="hero_result_end">#A855F7</color>
+    <color name="hero_athlete_start">#059669</color>
+    <color name="hero_athlete_end">#22C3A6</color>
+    <color name="hero_device_start">#2563EB</color>
+    <color name="hero_device_end">#06B6D4</color>
+    <color name="hero_history_start">#7C3AED</color>
+    <color name="hero_history_end">#EC4899</color>
 
     <!-- Warna status/zona, sama di terang & gelap -->
     <color name="zone1">#5DB4E7</color>
-    <color name="zone2">#5CC98A</color>
-    <color name="zone3">#E8C34D</color>
-    <color name="zone4">#F0954B</color>
-    <color name="zone5">#E5484D</color>
-    <color name="status_on">#2E9E5B</color>
-    <color name="status_off">#847377</color>
+    <color name="zone2">#3CC47C</color>
+    <color name="zone3">#F2C230</color>
+    <color name="zone4">#FF8A3D</color>
+    <color name="zone5">#F0384F</color>
+    <color name="status_on">#16A34A</color>
+    <color name="status_off">#7A7F90</color>
 
-    <!-- Palet warna kategori (tema terang) - dipakai FormBuilder untuk memberi
-         tiap section header warna aksen berbeda, berputar berurutan, supaya
-         form panjang lebih mudah dipilah mata sekaligus lebih hidup. -->
-    <color name="cat_1">#0A7AFF</color>
-    <color name="cat_2">#2E9E5B</color>
-    <color name="cat_3">#F0954B</color>
+    <!-- Palet kategori - FormBuilder memberi tiap kartu section warna aksen
+         berbeda, berputar berurutan. -->
+    <color name="cat_1">#3D5AFE</color>
+    <color name="cat_2">#16A34A</color>
+    <color name="cat_3">#F2730F</color>
     <color name="cat_4">#8B5CF6</color>
-    <color name="cat_5">#E5484D</color>
-    <color name="cat_6">#0EA5A0</color>
-    <color name="cat_7">#D6A419</color>
+    <color name="cat_5">#E8364F</color>
+    <color name="cat_6">#0E9F94</color>
+    <color name="cat_7">#C98A00</color>
+
+    <!-- Garis/label grafik -->
+    <color name="fab_label_bg">#E6FFFFFF</color>
+    <color name="chart_grid">#1F171A24</color>
+    <color name="chart_bubble">#FF2B2F42</color>
+    <color name="chart_label">#A0171A24</color>
 </resources>

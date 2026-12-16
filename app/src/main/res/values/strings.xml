@@ -1,10 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SimTrack Lab</string>
-    <string name="app_subtitle">Generator aktivitas sintetis</string>
-    <string name="action_tab_lock">Kunci tab</string>
-    <string name="tab_locked_toast">Tab terkunci - geser peta/slider tidak akan berpindah tab.</string>
-    <string name="tab_unlocked_toast">Tab tidak terkunci - geser layar bisa berpindah tab.</string>
+    <string name="app_name">TrailPulse</string>
+    <string name="app_subtitle">Generator aktivitas olahraga</string>
+    <string name="mode_simple">Mode Sederhana</string>
+    <string name="mode_advanced">Mode Lanjutan</string>
+    <string name="action_mode_advanced">Ganti ke mode Lanjutan</string>
+    <string name="action_mode_simple">Ganti ke mode Sederhana</string>
+    <string name="mode_advanced_toast">Mode Lanjutan: semua parameter, halaman Atlet &amp; Perangkat ditampilkan.</string>
+    <string name="mode_simple_toast">Mode Sederhana: hanya setelan inti. Nilai lanjutan tetap dipakai.</string>
+    <string name="action_favorites">Rute tersimpan</string>
+    <string name="action_theme">Tema tampilan</string>
+    <string name="header_mode">Mode</string>
+    <string name="header_menu">Menu</string>
+    <string name="header_status">Status</string>
+    <string name="header_tutorial">Tutorial</string>
+    <string name="status_running">Berjalan</string>
+    <string name="status_paused">Dijeda</string>
+    <string name="theme_system">Ikuti sistem</string>
+    <string name="theme_light">Terang</string>
+    <string name="theme_dark">Gelap</string>
+    <string name="action_history">Riwayat aktivitas</string>
+    <string name="action_mock">Mock lokasi titik statis</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_route">Rute</string>
+    <string name="nav_athlete">Atlet</string>
+    <string name="nav_simulate">Simulasi</string>
+    <string name="nav_result">Hasil</string>
+    <string name="nav_device">Perangkat</string>
+    <string name="action_logout">Keluar</string>
+    <string name="logout_toast">Keluar dari akun.</string>
 
     <!-- Tombol mengambang: hanya kendali tampilan peta yang tersisa mengambang -->
     <string name="fab_refresh_map">Muat ulang ubin peta</string>

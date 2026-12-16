@@ -1,2 +1,2 @@
--keep class com.alimoto.simtracklab.model.** { *; }
--keep class com.alimoto.simtracklab.engine.** { *; }
+-keep class com.alimoto.trailpulse.model.** { *; }
+-keep class com.alimoto.trailpulse.engine.** { *; }

@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.SimTrackLab" parent="Theme.Material3.DayNight.NoActionBar">
+    <!-- Satu tema DayNight untuk terang & gelap: semua warna diambil dari
+         values/colors.xml, dan values-night/colors.xml menimpa nilainya
+         untuk mode gelap. Pilihan Terang/Gelap/Ikuti sistem diatur di
+         aplikasi (lihat ThemeController). -->
+    <style name="Theme.TrailPulse" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/brand</item>
         <item name="colorOnPrimary">@color/brand_on</item>
         <item name="colorPrimaryContainer">@color/brand_container</item>
@@ -11,11 +15,70 @@
         <item name="colorSecondaryContainer">@color/accent_container</item>
         <item name="colorOnSecondaryContainer">@color/accent_on_container</item>
 
-        <item name="colorSurface">@color/surface_light</item>
-        <item name="colorSurfaceVariant">@color/surface_variant_light</item>
-        <item name="colorOnSurface">@color/on_surface_light</item>
-        <item name="colorOnSurfaceVariant">@color/on_surface_variant_light</item>
-        <item name="colorOutline">@color/outline_light</item>
-        <item name="android:colorBackground">@color/surface_light</item>
+        <item name="colorTertiary">@color/tertiary</item>
+        <item name="colorOnTertiary">@color/tertiary_on</item>
+        <item name="colorTertiaryContainer">@color/tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/tertiary_on_container</item>
+
+        <item name="colorError">@color/error</item>
+        <item name="colorErrorContainer">@color/error_container</item>
+        <item name="colorOnErrorContainer">@color/on_error_container</item>
+
+        <item name="android:colorBackground">@color/bg</item>
+        <item name="colorSurface">@color/surface</item>
+        <item name="colorSurfaceDim">@color/surface_dim</item>
+        <item name="colorSurfaceBright">@color/surface</item>
+        <item name="colorSurfaceContainerLowest">@color/surface_c_lowest</item>
+        <item name="colorSurfaceContainerLow">@color/surface_c_low</item>
+        <item name="colorSurfaceContainer">@color/surface_c</item>
+        <item name="colorSurfaceContainerHigh">@color/surface_c_high</item>
+        <item name="colorSurfaceContainerHighest">@color/surface_c_highest</item>
+        <item name="colorSurfaceVariant">@color/surface_variant</item>
+        <item name="colorOnSurface">@color/on_surface</item>
+        <item name="colorOnSurfaceVariant">@color/on_surface_variant</item>
+        <item name="colorOutline">@color/outline</item>
+        <item name="colorOutlineVariant">@color/outline_variant</item>
+
+        <item name="shapeAppearanceCornerSmall">@style/Shape.TrailPulse.Small</item>
+        <item name="shapeAppearanceCornerMedium">@style/Shape.TrailPulse.Medium</item>
+        <item name="shapeAppearanceCornerLarge">@style/Shape.TrailPulse.Large</item>
+        <item name="floatingActionButtonStyle">@style/Widget.TrailPulse.Fab</item>
+        <item name="android:windowBackground">@color/bg</item>
+    </style>
+
+    <style name="Shape.TrailPulse.Small" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">12dp</item>
+    </style>
+    <style name="Shape.TrailPulse.Medium" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">16dp</item>
+    </style>
+    <style name="Shape.TrailPulse.Large" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">24dp</item>
+    </style>
+
+    <!-- FAB peta: permukaan terang/gelap dengan ikon berwarna brand. -->
+    <style name="Widget.TrailPulse.Fab" parent="Widget.Material3.FloatingActionButton.Small.Surface">
+        <item name="tint">@color/brand</item>
+    </style>
+
+    <!-- Toolbar di atas header bergradasi: judul, subjudul, dan ikon putih
+         di terang maupun gelap. -->
+    <style name="ThemeOverlay.TrailPulse.Header" parent="ThemeOverlay.Material3.Dark.ActionBar">
+        <item name="colorControlNormal">#FFFFFFFF</item>
+        <item name="colorOnSurface">#FFFFFFFF</item>
+        <item name="colorOnSurfaceVariant">#E6FFFFFF</item>
+        <item name="android:textColorPrimary">#FFFFFFFF</item>
+        <item name="android:textColorSecondary">#E6FFFFFF</item>
+    </style>
+
+    <style name="TextAppearance.TrailPulse.ToolbarTitle" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">#FFFFFFFF</item>
+    </style>
+    <style name="TextAppearance.TrailPulse.ToolbarSubtitle" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textColor">#E6FFFFFF</item>
     </style>
 </resources>

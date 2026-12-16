@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Isi tombol "Menu" di header, ditampilkan sebagai popup berikon. -->
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/action_favorites"
+        android:icon="@drawable/ic_bookmark"
+        android:title="@string/action_favorites" />
+    <item
+        android:id="@+id/action_history"
+        android:icon="@drawable/ic_history"
+        android:title="@string/action_history" />
+    <item
+        android:id="@+id/action_mock"
+        android:icon="@drawable/ic_pin_drop"
+        android:title="@string/action_mock" />
+    <item
+        android:id="@+id/action_theme"
+        android:icon="@drawable/ic_theme"
+        android:title="@string/action_theme" />
+    <item
+        android:id="@+id/action_logout"
+        android:icon="@drawable/ic_logout"
+        android:title="@string/action_logout" />
+</menu>

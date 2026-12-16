@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Item bottom navigation - dibangun dari kode karena isinya bergantung
+         pada mode Sederhana / Lanjutan (lihat MainActivity.buildBottomNav). -->
+    <item name="nav_route" type="id" />
+    <item name="nav_athlete" type="id" />
+    <item name="nav_simulate" type="id" />
+    <item name="nav_result" type="id" />
+    <item name="nav_device" type="id" />
+    <item name="subpage_container" type="id" />
+</resources>

@@ -16,5 +16,5 @@ dependencyResolutionManagement {
         maven { url = uri("https://repo.osgeo.org/repository/release/") }
     }
 }
-rootProject.name = "SimTrackLab"
+rootProject.name = "TrailPulse"
 include ':app'

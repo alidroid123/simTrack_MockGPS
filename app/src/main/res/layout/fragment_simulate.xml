@@ -24,7 +24,7 @@
     <!-- Kendali pemutaran: baris tetap di bawah, bukan tombol mengambang.
          Tombol mengambang dulu menutupi kolom setelan yang sedang diisi, dan
          ikonnya tanpa label bikin Generate vs Putar gampang tertukar. -->
-    <com.alimoto.simtracklab.ui.BottomActionBar
+    <com.alimoto.trailpulse.ui.BottomActionBar
         android:id="@+id/sim_actions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />

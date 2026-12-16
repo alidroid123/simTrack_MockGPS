@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Jaringan: routing OSRM, elevasi DEM, tile peta, dan kirim ke backend. -->
+    <!-- Jaringan: login, routing OSRM, elevasi DEM, dan tile peta. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
@@ -18,18 +18,23 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Simpan berkas hasil ke Download/TrailPulse. Hanya Android 9 ke bawah;
+         Android 10+ memakai MediaStore tanpa izin (lihat PublicFileSaver). -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
 
     <!-- Sesi real-time bisa berjam-jam dan sering dijalankan sambil aplikasi
          ditutup. Sebagian ROM tetap membekukan foreground service kecuali
          aplikasinya dikecualikan dari optimasi baterai - izin ini yang membuat
-         dialog pengecualian bisa diminta langsung dari tab Sistem. -->
+         dialog pengecualian bisa diminta langsung dari halaman Perangkat. -->
     <uses-permission
         android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
         tools:ignore="BatteryLife" />
 
     <!-- Panel kendali mengambang (Putar/Jeda/Hentikan) di atas aplikasi lain
          selama simulasi berjalan. Opsional: hanya dipakai bila pengguna
-         mencentangnya di tab Sistem dan memberi izinnya. -->
+         mencentangnya di halaman Perangkat dan memberi izinnya. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- Lokasi tiruan tingkat sistem.
@@ -64,7 +69,19 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
-        android:theme="@style/Theme.SimTrackLab">
+        android:theme="@style/Theme.TrailPulse">
+
+        <!-- Gerbang masuk - lihat LoginActivity. MainActivity tidak lagi jadi
+             LAUNCHER; dicapai lewat startActivity() sesudah login sukses. -->
+        <activity
+            android:name=".LoginActivity"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".MainActivity"
@@ -72,12 +89,8 @@
             android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:label="@string/app_name">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
 
-            <!-- Membuat SimTrack Lab muncul di lembar "Bagikan" Android
+            <!-- Membuat TrailPulse muncul di lembar "Bagikan" Android
                  (mis. tombol Bagikan pada rute di Google Maps mengirim teks
                  berisi tautan - lihat GoogleMapsRouteParser). singleTop di
                  atas supaya berbagi berulang sementara app sudah terbuka
@@ -88,6 +101,13 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- Halaman pendukung (Riwayat, Mock Lokasi titik statis). -->
+        <activity
+            android:name=".SubPageActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:parentActivityName=".MainActivity" />
 
         <!-- stopWithTask="false": menggeser aplikasi dari daftar aplikasi
              terkini TIDAK menghentikan simulasi yang sedang berjalan. Itu

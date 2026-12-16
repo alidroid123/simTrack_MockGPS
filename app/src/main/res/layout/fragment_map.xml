@@ -17,8 +17,8 @@
 
         <!-- Profil elevasi jalur: melayang di atas peta, selebar layar.
              Sengaja pendek - ini pemeriksaan sekilas bentuk tanjakan, bukan
-             grafik analisis (yang lengkap ada di tab Hasil). -->
-        <com.alimoto.simtracklab.ui.ElevationProfileView
+             grafik analisis (yang lengkap ada di halaman Hasil). -->
+        <com.alimoto.trailpulse.ui.ElevationProfileView
             android:id="@+id/elevation_profile"
             android:layout_width="match_parent"
             android:layout_height="76dp"
@@ -35,31 +35,128 @@
             android:layout_margin="16dp"
             android:orientation="vertical">
 
-            <com.google.android.material.floatingactionbutton.FloatingActionButton
-                android:id="@+id/fab_map_mode"
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
-                android:contentDescription="@string/fab_map_mode"
-                app:srcCompat="@drawable/ic_layers"
-                app:fabSize="mini" />
+                android:layout_marginBottom="8dp"
+                android:gravity="center_horizontal"
+                android:orientation="vertical">
 
-            <com.google.android.material.floatingactionbutton.FloatingActionButton
-                android:id="@+id/fab_my_location"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
-                android:contentDescription="@string/fab_my_location"
-                app:srcCompat="@drawable/ic_my_location"
-                app:fabSize="mini" />
+                <com.google.android.material.floatingactionbutton.FloatingActionButton
+                    android:id="@+id/fab_saved_routes"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:tooltipText="Tersimpan"
+                    android:contentDescription="@string/action_favorites"
+                    app:srcCompat="@drawable/ic_bookmark"
+                    app:fabSize="mini" />
 
-            <com.google.android.material.floatingactionbutton.FloatingActionButton
-                android:id="@+id/fab_refresh_map"
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:background="@drawable/bg_fab_label"
+                    android:paddingStart="6dp"
+                    android:paddingTop="1dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="1dp"
+                    android:text="Tersimpan"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:contentDescription="@string/fab_refresh_map"
-                app:srcCompat="@drawable/ic_refresh"
-                app:fabSize="mini" />
+                android:layout_marginBottom="8dp"
+                android:gravity="center_horizontal"
+                android:orientation="vertical">
+
+                <com.google.android.material.floatingactionbutton.FloatingActionButton
+                    android:id="@+id/fab_map_mode"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:tooltipText="Jenis peta"
+                    android:contentDescription="@string/fab_map_mode"
+                    app:srcCompat="@drawable/ic_layers"
+                    app:fabSize="mini" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:background="@drawable/bg_fab_label"
+                    android:paddingStart="6dp"
+                    android:paddingTop="1dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="1dp"
+                    android:text="Jenis peta"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:gravity="center_horizontal"
+                android:orientation="vertical">
+
+                <com.google.android.material.floatingactionbutton.FloatingActionButton
+                    android:id="@+id/fab_my_location"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:tooltipText="Lokasi saya"
+                    android:contentDescription="@string/fab_my_location"
+                    app:srcCompat="@drawable/ic_my_location"
+                    app:fabSize="mini" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:background="@drawable/bg_fab_label"
+                    android:paddingStart="6dp"
+                    android:paddingTop="1dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="1dp"
+                    android:text="Lokasi saya"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
+                android:orientation="vertical">
+
+                <com.google.android.material.floatingactionbutton.FloatingActionButton
+                    android:id="@+id/fab_refresh_map"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:tooltipText="Muat ulang"
+                    android:contentDescription="@string/fab_refresh_map"
+                    app:srcCompat="@drawable/ic_refresh"
+                    app:fabSize="mini" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:background="@drawable/bg_fab_label"
+                    android:paddingStart="6dp"
+                    android:paddingTop="1dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="1dp"
+                    android:text="Muat ulang"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
     </FrameLayout>
 
@@ -67,20 +164,23 @@
         style="@style/Widget.Material3.CardView.Filled"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:layout_marginEnd="8dp"
+        android:layout_marginStart="10dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="10dp"
         android:layout_marginBottom="8dp"
-        app:cardCornerRadius="12dp">
+        app:cardBackgroundColor="?attr/colorPrimaryContainer"
+        app:cardCornerRadius="16dp">
 
         <TextView
             android:id="@+id/route_info"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:padding="12dp"
-            android:textSize="12sp" />
+            android:textColor="?attr/colorOnPrimaryContainer"
+            android:textSize="12.5sp" />
     </com.google.android.material.card.MaterialCardView>
 
-    <com.alimoto.simtracklab.ui.BottomActionBar
+    <com.alimoto.trailpulse.ui.BottomActionBar
         android:id="@+id/map_actions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />

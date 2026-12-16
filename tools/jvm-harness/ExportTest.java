@@ -1,6 +1,6 @@
-import com.alimoto.simtracklab.model.*;
-import com.alimoto.simtracklab.engine.*;
-import com.alimoto.simtracklab.export.*;
+import com.alimoto.trailpulse.model.*;
+import com.alimoto.trailpulse.engine.*;
+import com.alimoto.trailpulse.export.*;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.io.*;
@@ -29,7 +29,7 @@ public class ExportTest {
         }
     }
 
-    /** Sama dengan yang dipakai ActivityUploader di aplikasi. */
+    /** Tanda tangan HMAC-SHA256 atas JSON (pemeriksaan determinisme). */
     static String hmac(String secret, String message) throws Exception {
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));

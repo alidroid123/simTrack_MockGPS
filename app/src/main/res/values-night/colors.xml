@@ -1,12 +1,65 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Palet kategori tema gelap - versi lebih terang dari colors.xml supaya
-         kontras cukup di atas permukaan gelap (lihat FormBuilder). -->
-    <color name="cat_1">#6FB1FF</color>
-    <color name="cat_2">#7ED9A0</color>
-    <color name="cat_3">#FFB47A</color>
+    <!-- Versi tema gelap dari values/colors.xml: latar navy pekat, aksen
+         lebih terang supaya kontras cukup di atas permukaan gelap. -->
+    <color name="brand">#FF8A98</color>
+    <color name="brand_on">#5C0015</color>
+    <color name="brand_container">#8E1C33</color>
+    <color name="brand_on_container">#FFDADD</color>
+
+    <color name="accent">#B9C3FF</color>
+    <color name="accent_on">#08218A</color>
+    <color name="accent_container">#2A3FB0</color>
+    <color name="accent_on_container">#DEE1FF</color>
+
+    <color name="tertiary">#5FDBBF</color>
+    <color name="tertiary_on">#00382D</color>
+    <color name="tertiary_container">#005142</color>
+    <color name="tertiary_on_container">#B4F2E2</color>
+
+    <color name="bg">#0D0F17</color>
+    <color name="surface">#151826</color>
+    <color name="surface_dim">#0D0F17</color>
+    <color name="surface_c_lowest">#0A0C13</color>
+    <color name="surface_c_low">#131623</color>
+    <color name="surface_c">#181B2A</color>
+    <color name="surface_c_high">#1F2333</color>
+    <color name="surface_c_highest">#272B3D</color>
+    <color name="surface_variant">#2B2F42</color>
+    <color name="on_surface">#E6E7F2</color>
+    <color name="on_surface_variant">#B9BCCF</color>
+    <color name="outline">#878BA0</color>
+    <color name="outline_variant">#363A4E</color>
+
+    <color name="error">#FFB4AB</color>
+    <color name="error_container">#93000A</color>
+    <color name="on_error_container">#FFDAD6</color>
+
+    <color name="header_start">#B0254F</color>
+    <color name="header_mid">#A3324A</color>
+    <color name="header_end">#9A4A1F</color>
+
+    <color name="hero_sim_start">#B0254F</color>
+    <color name="hero_sim_end">#B5561C</color>
+    <color name="hero_result_start">#3730A3</color>
+    <color name="hero_result_end">#7E22CE</color>
+    <color name="hero_athlete_start">#047857</color>
+    <color name="hero_athlete_end">#0F8F7B</color>
+    <color name="hero_device_start">#1D4ED8</color>
+    <color name="hero_device_end">#0E7490</color>
+    <color name="hero_history_start">#5B21B6</color>
+    <color name="hero_history_end">#BE185D</color>
+
+    <color name="cat_1">#8FA2FF</color>
+    <color name="cat_2">#5EE08F</color>
+    <color name="cat_3">#FFAE6B</color>
     <color name="cat_4">#C4A9FF</color>
-    <color name="cat_5">#FF9AA0</color>
-    <color name="cat_6">#7EEBDD</color>
-    <color name="cat_7">#FFD873</color>
+    <color name="cat_5">#FF8A98</color>
+    <color name="cat_6">#5FDBCF</color>
+    <color name="cat_7">#FFD36B</color>
+
+    <color name="fab_label_bg">#E6151826</color>
+    <color name="chart_grid">#26E6E7F2</color>
+    <color name="chart_bubble">#FF3E4460</color>
+    <color name="chart_label">#B3E6E7F2</color>
 </resources>

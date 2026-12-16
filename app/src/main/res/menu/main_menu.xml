@@ -1,13 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ikon header, masing-masing dengan label di bawahnya (lihat
+     toolbar_action_labeled.xml). Isi "Menu" ada di overflow_menu.xml. -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
         android:id="@+id/action_status"
-        android:title=""
+        android:title="@string/header_status"
         app:showAsAction="always"
         app:actionLayout="@layout/toolbar_status_indicator" />
     <item
-        android:id="@+id/action_tab_lock"
-        android:icon="@drawable/ic_tab_unlock"
-        android:title="@string/action_tab_lock"
-        app:showAsAction="always" />
+        android:id="@+id/action_mode"
+        android:title="@string/header_mode"
+        app:showAsAction="always"
+        app:actionLayout="@layout/toolbar_action_labeled" />
+    <item
+        android:id="@+id/action_more"
+        android:title="@string/header_menu"
+        app:showAsAction="always"
+        app:actionLayout="@layout/toolbar_action_labeled" />
 </menu>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_status_ripple">
+    <target android:name="ring1" android:animation="@animator/anim_ripple_scale_1" />
+    <target android:name="ring1_path" android:animation="@animator/anim_ripple_alpha_1" />
+    <target android:name="ring2" android:animation="@animator/anim_ripple_scale_2" />
+    <target android:name="ring2_path" android:animation="@animator/anim_ripple_alpha_2" />
+    <target android:name="ring3" android:animation="@animator/anim_ripple_scale_3" />
+    <target android:name="ring3_path" android:animation="@animator/anim_ripple_alpha_3" />
+</animated-vector>

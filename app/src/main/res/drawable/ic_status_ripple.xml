@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tiga cincin sepusat untuk efek "riak air" di belakang ikon status.
+     Dipakai sebagai BACKGROUND ImageView (lihat toolbar_status_indicator.xml)
+     supaya cukup didefinisikan sekali di sini, bukan disalin ke lima vektor
+     olahraga. Tiap cincin membesar sambil memudar; jeda mulainya digeser
+     lewat startOffset di animator masing-masing sehingga riaknya memancar
+     berurutan, bukan berbarengan. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <group android:name="ring1" android:pivotX="12" android:pivotY="12">
+        <path
+            android:name="ring1_path"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="1.3"
+            android:strokeAlpha="0.5"
+            android:pathData="M6,12 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+    </group>
+
+    <group android:name="ring2" android:pivotX="12" android:pivotY="12">
+        <path
+            android:name="ring2_path"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="1.3"
+            android:strokeAlpha="0.5"
+            android:pathData="M6,12 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+    </group>
+
+    <group android:name="ring3" android:pivotX="12" android:pivotY="12">
+        <path
+            android:name="ring3_path"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="1.3"
+            android:strokeAlpha="0.5"
+            android:pathData="M6,12 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+    </group>
+</vector>
