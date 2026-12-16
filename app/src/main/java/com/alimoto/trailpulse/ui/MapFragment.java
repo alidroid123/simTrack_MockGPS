@@ -210,11 +210,6 @@ public class MapFragment extends Fragment {
                 BottomActionBar.Style.PRIMARY, x -> useRoute());
 
         ((FloatingActionButton) v.findViewById(R.id.fab_refresh_map)).setOnClickListener(x -> refreshMapTiles());
-        ((FloatingActionButton) v.findViewById(R.id.fab_saved_routes)).setOnClickListener(x -> {
-            if (getActivity() instanceof com.alimoto.trailpulse.MainActivity) {
-                ((com.alimoto.trailpulse.MainActivity) getActivity()).showSavedRoutes();
-            }
-        });
         ((FloatingActionButton) v.findViewById(R.id.fab_my_location)).setOnClickListener(x -> goToMyLocation());
         ((FloatingActionButton) v.findViewById(R.id.fab_map_mode)).setOnClickListener(x -> cycleMapMode());
 
@@ -459,7 +454,6 @@ public class MapFragment extends Fragment {
         if (itemOutBack != null) itemOutBack.setActive(false);
         currentRoute = r;
         drawRoute(r);
-        fetchRealElevation(r);
     }
 
     // --------------------------------------------------------------- route
@@ -471,21 +465,13 @@ public class MapFragment extends Fragment {
             routeLine = safeSetPoints(routeLine, new ArrayList<>());
             map.invalidate();
             if (elevationProfile != null) elevationProfile.clear();
-            // Tidak ada jalur lagi untuk ditunggu balasannya - lepas kuncian
-            // supaya tidak macet kalau titik ditambah lagi nanti tapi
-            // followRoadMode true (yang berarti buildStraightRoute() sendiri
-            // tidak akan memanggil fetchRealElevation lagi untuk melepasnya).
-            setElevationPending(false);
             return;
         }
         currentRoute = OsrmRouteService.straightLineRoute(waypoints);
         ElevationService.synthesizeElevation(currentRoute, 25, 8, 42);
         drawRoute(currentRoute);
-        // Kalau "Ikuti jalan" menyala, jalur ini cuma tampilan sementara
-        // sampai autoSnapIfEligible() selesai - elevasi asli diambil di
-        // sana untuk jalur yang benar-benar final, bukan di sini, supaya
-        // tidak dua kali memanggil API untuk jalur yang bakal dibuang.
-        if (!followRoadMode) fetchRealElevation(currentRoute);
+        // Elevasi asli baru diambil saat "Pakai jalur ini" ditekan (lihat
+        // useRoute) - mengubah titik tidak memanggil API elevasi sama sekali.
     }
 
     /**
@@ -529,7 +515,6 @@ public class MapFragment extends Fragment {
                     setSnapPending(false);
                     currentRoute = r;
                     drawRoute(r);
-                    fetchRealElevation(r);
                 });
             } catch (Exception e) {
                 post(() -> {
@@ -537,11 +522,6 @@ public class MapFragment extends Fragment {
                     setSnapPending(false);
                     updateInfo("OSRM gagal: " + e.getMessage()
                             + "\nJalur tetap memakai garis lurus antar titik.");
-                    // Ikuti jalan gagal - garis lurus dari buildStraightRoute()
-                    // di awal tetap jadi jalur final, jadi elevasi asli untuk
-                    // itu belum pernah diambil (tadi sengaja dilewati karena
-                    // saat itu masih menunggu hasil snap ini).
-                    fetchRealElevation(currentRoute);
                 });
             }
         });
@@ -576,36 +556,35 @@ public class MapFragment extends Fragment {
     }
 
     /**
-     * Elevasi ASLI dari DEM ({@link ElevationService#resolve}, Copernicus
-     * 90m lewat Open-Meteo) - dipanggil otomatis setiap jalur final berubah,
-     * sejak titik ke-2. Profil sintetis yang sudah tergambar dari
-     * {@code synthesizeElevation} tetap terlihat sampai balasan ini tiba
-     * (atau dipakai permanen kalau permintaannya gagal) supaya peta tidak
-     * pernah kosong menunggu jaringan.
+     * Elevasi ASLI dari DEM ({@link ElevationService#resolve}: Copernicus
+     * GLO-30 -> SRTM 30 m -> Copernicus GLO-90) - dipanggil SEKALI saat
+     * "Pakai jalur ini" ditekan, bukan tiap jalur berubah, supaya hemat
+     * panggilan. Sebelum itu peta menampilkan profil perkiraan. Setelah
+     * berhasil (atau gagal - jalur tetap dipakai dengan elevasi perkiraan),
+     * {@code then} dijalankan dengan jalur itu.
      */
-    private void fetchRealElevation(Route route) {
-        if (route == null) return;
+    private void fetchElevationThen(Route route, Runnable then) {
         setElevationPending(true);
+        updateInfo("Mengambil elevasi asli (Copernicus 30 m)...");
         io.execute(() -> {
+            ElevationService svc = new ElevationService();
             try {
-                new ElevationService().resolve(route);
+                svc.resolve(route);
                 post(() -> {
-                    // Jalur ini sudah digantikan yang lain (titik diubah lagi,
-                    // atau ini balasan untuk versi lama sebelum snap) -
-                    // buang. JANGAN sentuh elevationPending di sini - berarti
-                    // ada permintaan lebih baru untuk jalur yang sekarang
-                    // aktif, dan penyelesaiannya-lah yang menentukan status
-                    // kuncian, bukan balasan basi ini.
-                    if (currentRoute != route) return;
                     setElevationPending(false);
+                    if (currentRoute != route) return;          // jalur sudah diganti
                     drawRoute(route);
+                    updateInfo("Elevasi asli: " + svc.getSource() + String.format(java.util.Locale.US,
+                            "  ·  naik %.0f m, turun %.0f m", route.ascentM, route.descentM));
+                    then.run();
                 });
             } catch (Exception e) {
                 post(() -> {
-                    if (currentRoute != route) return;
                     setElevationPending(false);
-                    updateInfo("Elevasi asli gagal diambil: " + e.getMessage()
-                            + "\nMemakai perkiraan elevasi sementara.");
+                    if (currentRoute != route) return;
+                    updateInfo("Elevasi asli gagal diambil (" + e.getMessage()
+                            + ").\nJalur dipakai dengan elevasi perkiraan.");
+                    then.run();
                 });
             }
         });
@@ -663,6 +642,17 @@ public class MapFragment extends Fragment {
             toast("Belum ada jalur yang bisa dipakai.");
             return;
         }
+        // Elevasi asli diambil sekali di sini; jalur yang sudah punya elevasi
+        // asli (mis. rute tersimpan) langsung dipakai tanpa memanggil API.
+        if (!currentRoute.elevationResolved) {
+            fetchElevationThen(currentRoute, this::applyUsedRoute);
+            return;
+        }
+        applyUsedRoute();
+    }
+
+    private void applyUsedRoute() {
+        if (!isAdded() || currentRoute == null) return;
         SimSession.get().setRoute(currentRoute);
         // Selalu ditulis ulang, diam-diam - ini yang membuat rute bertahan
         // lebih lama dari proses aplikasi (lihat AppPrefs.loadLastRoute),

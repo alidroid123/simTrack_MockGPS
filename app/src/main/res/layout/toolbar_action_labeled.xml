@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ikon header + label kecil di bawahnya (dipakai Mode & Menu), supaya
+<!-- Ikon header + label kecil di bawahnya (semua tombol header), supaya
      fungsi tiap ikon langsung terbaca tanpa harus ditekan dulu. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:minWidth="50dp"
-    android:paddingStart="4dp"
+    android:minWidth="46dp"
+    android:paddingStart="2dp"
     android:paddingTop="4dp"
-    android:paddingEnd="4dp"
+    android:paddingEnd="2dp"
     android:paddingBottom="4dp"
     android:layout_gravity="center_vertical"
     android:background="?attr/selectableItemBackgroundBorderless"

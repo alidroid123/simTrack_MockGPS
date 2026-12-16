@@ -10,6 +10,7 @@ import androidx.fragment.app.Fragment;
 
 import com.alimoto.trailpulse.data.AuthSession;
 import com.alimoto.trailpulse.sim.OverlayControls;
+import com.alimoto.trailpulse.ui.HeaderActions;
 import com.alimoto.trailpulse.ui.LogFragment;
 import com.alimoto.trailpulse.ui.MockLocationFragment;
 import com.alimoto.trailpulse.ui.ThemeController;
@@ -52,6 +53,12 @@ public class SubPageActivity extends AppCompatActivity {
         MaterialToolbar toolbar = findViewById(R.id.subpage_toolbar);
         toolbar.setTitle(mock ? R.string.action_mock : R.string.action_history);
         toolbar.setNavigationOnClickListener(v -> finish());
+        toolbar.inflateMenu(R.menu.subpage_menu);
+        HeaderActions.setup(toolbar, R.id.action_history, R.drawable.ic_history,
+                getString(R.string.header_history), v -> { open(this, PAGE_HISTORY); finish(); });
+        HeaderActions.setup(toolbar, R.id.action_theme, R.drawable.ic_theme,
+                getString(R.string.header_theme), v -> HeaderActions.showThemeChooser(this));
+        toolbar.getMenu().findItem(R.id.action_history).setVisible(mock);
 
         if (savedInstanceState == null) {
             Fragment f = mock ? new MockLocationFragment() : new LogFragment();

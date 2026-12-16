@@ -101,7 +101,11 @@ BLE, karakteristik Manufacturer Name menyebut `TrailPulse (synthetic)`.
 3. Run ke perangkat / emulator. `minSdk 24`, `targetSdk 35`.
 
 Tidak ada API key sama sekali. Peta memakai OpenStreetMap lewat osmdroid,
-routing memakai server demo OSRM publik, elevasi memakai Open-Meteo.
+routing memakai server demo OSRM publik. Elevasi (urutan paling akurat dulu):
+Copernicus GLO-30 langsung dari AWS Open Data → cadangan 1 SRTM 30 m
+(OpenTopoData) → cadangan 2 Copernicus GLO-90 (Open-Meteo). Elevasi rute baru
+diambil saat **Pakai jalur ini** ditekan, bukan setiap titik diubah; sebelumnya
+peta menampilkan profil perkiraan.
 
 Dari command line (butuh Android SDK terpasang dan `local.properties` yang
 menunjuk ke sana):
@@ -134,10 +138,11 @@ berpindah antara dua mode; pilihannya tersimpan.
 | **Hasil** | Ringkasan (ringkas di Sederhana, lengkap di Lanjutan), grafik, waktu per zona, simpan & bagikan TCX, tombol **Riwayat**. |
 | **Perangkat** *(Lanjutan)* | Lokasi tiruan & BLE Heart Rate: cek kesiapan, izin, uji cepat satu titik, status langsung; base URL OSRM; pintasan ke Mock Lokasi titik statis. |
 
-Menu ⋮ di toolbar: **Rute tersimpan** (ketuk untuk memuat, tombol 🗑 per baris
-atau "Hapus semua" untuk menghapus — juga bisa dibuka dari tombol 🔖 di peta),
-**Riwayat aktivitas**, **Mock Lokasi titik statis**, **Tema tampilan**
-(Ikuti sistem / Terang / Gelap), dan Keluar.
+Tombol header (ikon + label): **Tersimpan** — rute tersimpan, hanya di halaman
+Rute (ketuk untuk memuat, 🗑 per baris atau "Hapus semua"); **Riwayat**;
+**Tema** (Ikuti sistem / Terang / Gelap); **Mode**; dan **Menu** berisi Mock
+Lokasi titik statis dan Keluar. Halaman Riwayat dan Mock Lokasi juga punya
+tombol **Tema** (dan **Riwayat** di Mock Lokasi) di header-nya.
 
 **Simpan di halaman Hasil:** pilih tanggal & jam mulai (detiknya diacak ±75 dtk)
 → berkas TCX ditulis ke
@@ -182,7 +187,7 @@ masih tersengal.
 Mode Sederhana cukup: jenis workout, tingkat, dan jumlah ronde/gerakan (atau
 durasi inti). Posisi dilaporkan diam di **satu titik** yang dipilih di kartu
 "📍 Lokasi workout" (geser peta dengan pin di tengah, "Lokasi saya", atau
-"Samakan dengan awal jalur"); elevasinya diisi otomatis dari Open-Meteo.
+"Samakan dengan awal jalur"); elevasinya diisi otomatis dari DEM yang sama.
 Selama belum dipilih, titiknya mengikuti awal jalur aktif / titik Mock Lokasi. Hasilnya mencatat fase (pemanasan/kerja/istirahat/...),
 waktu kerja, jumlah blok kerja, repetisi dan volume angkat; TCX bersport
 Running/Biking/Other tanpa posisi (cocok untuk sesi indoor).
@@ -332,8 +337,10 @@ Route + SimulationConfig            (Workout: SimulationConfig.workout, tanpa Ro
 
 - Server demo OSRM publik dibatasi lajunya dan tidak dijamin untuk produksi.
   Untuk pemakaian rutin, jalankan OSRM sendiri lalu ganti base URL di halaman Perangkat.
-- Elevasi Open-Meteo berbasis DEM ~90 m; untuk jalanan kota resolusinya kasar,
-  jadi profilnya dihaluskan sebelum dipakai.
+- Copernicus adalah DSM (permukaan: atap & tajuk pohon ikut terukur), jadi di
+  tengah kota/hutan lebat nilainya bisa sedikit di atas tanah; profil dihaluskan
+  ±25 m (GLO-30) sebelum dipakai. Ubin GLO-30 yang dilewati diunduh sekali
+  (±1-3 MB per ubin ~30 × 30 km) lalu disimpan di cache aplikasi.
 - Persamaan ACSM valid pada rentang kecepatan tertentu (jalan 1.9–4 mph, lari
   di atas 5 mph). Di luar itu hasilnya diekstrapolasi dan dibatasi oleh plafon
   kemampuan menurut level kebugaran.

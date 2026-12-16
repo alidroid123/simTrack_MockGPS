@@ -68,6 +68,45 @@ public final class Http {
     }
 
     /**
+     * Ambil sebagian berkas biner (HTTP Range, inklusif) - dipakai membaca
+     * potongan GeoTIFF DEM tanpa mengunduh seluruh berkasnya.
+     *
+     * @return null bila berkasnya tidak ada (404, atau 403 dari bucket S3 publik)
+     */
+    public static byte[] getRange(String urlStr, long from, long to, int timeoutMs) throws IOException {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(urlStr).openConnection();
+            c.setRequestMethod("GET");
+            c.setConnectTimeout(timeoutMs);
+            c.setReadTimeout(timeoutMs);
+            c.setRequestProperty("User-Agent", USER_AGENT);
+            c.setRequestProperty("Range", "bytes=" + from + "-" + to);
+            int code = c.getResponseCode();
+            if (code == 404 || code == 403) return null;
+            if (code >= 400) throw new IOException("HTTP " + code);
+            ByteArrayOutputStream bos = new ByteArrayOutputStream((int) Math.min(to - from + 1, 8 << 20));
+            try (InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+            }
+            byte[] all = bos.toByteArray();
+            if (code == 200 && from > 0) {
+                // Server mengabaikan Range dan mengirim seluruh berkas.
+                int len = (int) Math.min(all.length - from, to - from + 1);
+                if (len <= 0) return new byte[0];
+                byte[] part = new byte[len];
+                System.arraycopy(all, (int) from, part, 0, len);
+                return part;
+            }
+            return all;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    /**
      * Ikuti rantai redirect HTTP secara manual, mengembalikan URL akhir.
      *
      * Dipakai untuk tautan pendek (mis. maps.app.goo.gl) yang dibagikan dari

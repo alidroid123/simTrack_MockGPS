@@ -471,7 +471,7 @@ public class SimulateFragment extends Fragment implements SimSession.Listener {
         }
         if (advanced) {
             etWorkoutEle = f.number("Elevasi titik (m)", trim(w.elevationM), true);
-            f.note("Terisi otomatis dari data ketinggian (Open-Meteo) setiap kali titik dipilih "
+            f.note("Terisi otomatis dari data ketinggian (Copernicus 30 m, cadangan SRTM / Open-Meteo) setiap kali titik dipilih "
                  + "di peta; ubah manual bila perlu.");
         }
         updateWorkoutLocationText();

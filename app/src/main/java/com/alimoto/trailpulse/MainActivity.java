@@ -47,6 +47,7 @@ import com.alimoto.trailpulse.ui.MapFragment;
 import com.alimoto.trailpulse.ui.ResultFragment;
 import com.alimoto.trailpulse.ui.SavedRoutesDialog;
 import com.alimoto.trailpulse.ui.SimulateFragment;
+import com.alimoto.trailpulse.ui.HeaderActions;
 import com.alimoto.trailpulse.ui.ThemeController;
 import com.alimoto.trailpulse.ui.SystemFragment;
 
@@ -117,6 +118,10 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
             return;
         }
 
+        // Cache ubin DEM Copernicus GLO-30 (elevasi rute) - dipakai ulang untuk
+        // rute di area yang sama tanpa mengunduh lagi.
+        com.alimoto.trailpulse.route.CopernicusDem.setCacheDir(new java.io.File(getCacheDir(), "dem"));
+
         // osmdroid butuh User-Agent yang unik, kalau tidak server tile OSM menolak.
         Configuration.getInstance().load(getApplicationContext(),
                 getSharedPreferences("osmdroid", MODE_PRIVATE));
@@ -174,6 +179,12 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
             statusRoot.setOnClickListener(v -> showPage(PAGE_SIMULATE));
             androidx.appcompat.widget.TooltipCompat.setTooltipText(statusRoot, "Buka halaman Simulasi");
         }
+        setupLabeledAction(R.id.action_favorites, R.drawable.ic_bookmark,
+                getString(R.string.header_saved), v -> showSavedRoutes());
+        setupLabeledAction(R.id.action_history, R.drawable.ic_history,
+                getString(R.string.header_history), v -> SubPageActivity.open(this, SubPageActivity.PAGE_HISTORY));
+        setupLabeledAction(R.id.action_theme, R.drawable.ic_theme,
+                getString(R.string.header_theme), v -> HeaderActions.showThemeChooser(this));
         modeAction = setupLabeledAction(R.id.action_mode, R.drawable.ic_tune,
                 getString(R.string.header_mode), v -> toggleMode());
         setupLabeledAction(R.id.action_more, R.drawable.ic_more_vert,
@@ -326,6 +337,10 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
         tx.setMaxLifecycle(target, Lifecycle.State.RESUMED);
         tx.commitNow();
 
+        // "Rute tersimpan" hanya relevan di halaman Rute.
+        MenuItem saved = toolbar.getMenu().findItem(R.id.action_favorites);
+        if (saved != null) saved.setVisible(PAGE_ROUTE.equals(page));
+
         syncingNav = true;
         try {
             int id = navIdFor(page);
@@ -379,15 +394,7 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
     /** Pasang ikon + label di bawahnya pada satu item header. */
     @Nullable
     private View setupLabeledAction(int itemId, int iconRes, String label, View.OnClickListener onClick) {
-        MenuItem item = toolbar.getMenu().findItem(itemId);
-        if (item == null || item.getActionView() == null) return null;
-        View v = item.getActionView();
-        ((ImageView) v.findViewById(R.id.labeled_icon)).setImageResource(iconRes);
-        ((android.widget.TextView) v.findViewById(R.id.labeled_text)).setText(label);
-        v.setContentDescription(label);
-        androidx.appcompat.widget.TooltipCompat.setTooltipText(v, label);
-        v.setOnClickListener(onClick);
-        return v;
+        return HeaderActions.setup(toolbar, itemId, iconRes, label, onClick);
     }
 
     /** Isi tombol "Menu": popup dengan ikon di setiap pilihan. */
@@ -425,12 +432,6 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
 
     private boolean onToolbarItem(MenuItem item) {
         int id = item.getItemId();
-        if (id == R.id.action_favorites) { showSavedRoutes(); return true; }
-        if (id == R.id.action_theme) { showThemeChooser(); return true; }
-        if (id == R.id.action_history) {
-            SubPageActivity.open(this, SubPageActivity.PAGE_HISTORY);
-            return true;
-        }
         if (id == R.id.action_mock) {
             SubPageActivity.open(this, SubPageActivity.PAGE_MOCK);
             return true;
@@ -440,32 +441,9 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
     }
 
     /** Rute tersimpan: ketuk untuk memuat, tombol hapus per baris + "Hapus semua".
-     *  Publik supaya halaman Rute bisa membukanya dari tombol di peta. */
+     *  Dibuka dari tombol "Tersimpan" di header halaman Rute. */
     public void showSavedRoutes() {
         SavedRoutesDialog.show(this, routeStore, this::loadSavedRoute);
-    }
-
-    /** Pilihan tema: ikuti sistem / terang / gelap. AppCompat membuat ulang
-     *  Activity yang terbuka, jadi warna langsung berganti. */
-    private void showThemeChooser() {
-        int[] modes = {
-                androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM,
-                androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO,
-                androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES };
-        String[] labels = {
-                "🌗  " + getString(R.string.theme_system),
-                "☀️  " + getString(R.string.theme_light),
-                "🌙  " + getString(R.string.theme_dark) };
-        int current = 0;
-        for (int i = 0; i < modes.length; i++) if (modes[i] == prefs.themeMode()) current = i;
-        new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.action_theme)
-                .setSingleChoiceItems(labels, current, (d, which) -> {
-                    d.dismiss();
-                    if (modes[which] != prefs.themeMode()) ThemeController.setNightMode(this, modes[which]);
-                })
-                .setNegativeButton("Batal", null)
-                .show();
     }
 
     /** Muat rute favorit terpilih ke SimSession, lalu tampilkan di halaman Rute. */

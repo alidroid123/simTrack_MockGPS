@@ -43,37 +43,6 @@
                 android:orientation="vertical">
 
                 <com.google.android.material.floatingactionbutton.FloatingActionButton
-                    android:id="@+id/fab_saved_routes"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:tooltipText="Tersimpan"
-                    android:contentDescription="@string/action_favorites"
-                    app:srcCompat="@drawable/ic_bookmark"
-                    app:fabSize="mini" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:background="@drawable/bg_fab_label"
-                    android:paddingStart="6dp"
-                    android:paddingTop="1dp"
-                    android:paddingEnd="6dp"
-                    android:paddingBottom="1dp"
-                    android:text="Tersimpan"
-                    android:textColor="?attr/colorOnSurface"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:gravity="center_horizontal"
-                android:orientation="vertical">
-
-                <com.google.android.material.floatingactionbutton.FloatingActionButton
                     android:id="@+id/fab_map_mode"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"

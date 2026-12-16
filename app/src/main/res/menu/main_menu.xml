@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Ikon header, masing-masing dengan label di bawahnya (lihat
-     toolbar_action_labeled.xml). Isi "Menu" ada di overflow_menu.xml. -->
+     toolbar_action_labeled.xml). "Tersimpan" hanya tampil di halaman Rute.
+     Isi "Menu" ada di overflow_menu.xml. -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
@@ -8,6 +9,21 @@
         android:title="@string/header_status"
         app:showAsAction="always"
         app:actionLayout="@layout/toolbar_status_indicator" />
+    <item
+        android:id="@+id/action_favorites"
+        android:title="@string/action_favorites"
+        app:showAsAction="always"
+        app:actionLayout="@layout/toolbar_action_labeled" />
+    <item
+        android:id="@+id/action_history"
+        android:title="@string/action_history"
+        app:showAsAction="always"
+        app:actionLayout="@layout/toolbar_action_labeled" />
+    <item
+        android:id="@+id/action_theme"
+        android:title="@string/action_theme"
+        app:showAsAction="always"
+        app:actionLayout="@layout/toolbar_action_labeled" />
     <item
         android:id="@+id/action_mode"
         android:title="@string/header_mode"

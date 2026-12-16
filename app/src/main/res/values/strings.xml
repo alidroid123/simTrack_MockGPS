@@ -12,6 +12,9 @@
     <string name="action_theme">Tema tampilan</string>
     <string name="header_mode">Mode</string>
     <string name="header_menu">Menu</string>
+    <string name="header_saved">Tersimpan</string>
+    <string name="header_history">Riwayat</string>
+    <string name="header_theme">Tema</string>
     <string name="header_status">Status</string>
     <string name="header_tutorial">Tutorial</string>
     <string name="status_running">Berjalan</string>
