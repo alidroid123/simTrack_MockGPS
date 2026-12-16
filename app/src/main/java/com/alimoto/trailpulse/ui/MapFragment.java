@@ -567,7 +567,9 @@ public class MapFragment extends Fragment {
         setElevationPending(true);
         updateInfo("Mengambil elevasi asli (Copernicus 30 m)...");
         io.execute(() -> {
-            ElevationService svc = new ElevationService();
+            ElevationService svc = new ElevationService().setStatusListener(msg -> post(() -> {
+                if (currentRoute == route && elevationPending) updateInfo(msg);
+            }));
             try {
                 svc.resolve(route);
                 post(() -> {

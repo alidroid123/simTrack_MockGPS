@@ -74,12 +74,19 @@ public final class Http {
      * @return null bila berkasnya tidak ada (404, atau 403 dari bucket S3 publik)
      */
     public static byte[] getRange(String urlStr, long from, long to, int timeoutMs) throws IOException {
+        return getRange(urlStr, from, to, timeoutMs, Long.MAX_VALUE);
+    }
+
+    /** {@link #getRange} dengan tenggat absolut untuk seluruh permintaan. */
+    public static byte[] getRange(String urlStr, long from, long to, int timeoutMs, long deadlineMs)
+            throws IOException {
+        int t = boundedTimeout(timeoutMs, deadlineMs);
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(urlStr).openConnection();
             c.setRequestMethod("GET");
-            c.setConnectTimeout(timeoutMs);
-            c.setReadTimeout(timeoutMs);
+            c.setConnectTimeout(t);
+            c.setReadTimeout(t);
             c.setRequestProperty("User-Agent", USER_AGENT);
             c.setRequestProperty("Range", "bytes=" + from + "-" + to);
             int code = c.getResponseCode();
@@ -89,7 +96,12 @@ public final class Http {
             try (InputStream in = c.getInputStream()) {
                 byte[] buf = new byte[65536];
                 int n;
-                while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+                while ((n = in.read(buf)) > 0) {
+                    bos.write(buf, 0, n);
+                    if (System.currentTimeMillis() > deadlineMs) {
+                        throw new IOException("Waktu unduhan habis.");
+                    }
+                }
             }
             byte[] all = bos.toByteArray();
             if (code == 200 && from > 0) {
@@ -104,6 +116,63 @@ public final class Http {
         } finally {
             if (c != null) c.disconnect();
         }
+    }
+
+    /** Laporan kemajuan unduhan: byte yang sudah diterima pada permintaan ini. */
+    public interface ByteProgress { void onBytes(long received); }
+
+    /**
+     * Seperti {@link #getRange} tapi byte dialirkan langsung ke {@code out}
+     * dan seluruh permintaan dibatasi tenggat ABSOLUT {@code deadlineMs}
+     * (System.currentTimeMillis). readTimeout saja tidak cukup: dari koneksi
+     * lambat (S3 us-west dari Asia bisa cuma beberapa KB/dtk) data terus
+     * menetes sehingga timeout per-baca tidak pernah terpicu dan unduhan 3 MB
+     * bisa makan belasan menit. Byte yang sudah tertulis ke {@code out} tetap
+     * di sana walau tenggat habis - pemanggil bisa melanjutkannya nanti.
+     *
+     * @return jumlah byte yang ditulis, atau -1 bila berkasnya tidak ada
+     * @throws IOException termasuk saat tenggat habis
+     */
+    public static long getRangeTo(String urlStr, long from, long to, OutputStream out,
+                                  int timeoutMs, long deadlineMs, ByteProgress progress)
+            throws IOException {
+        int t = boundedTimeout(timeoutMs, deadlineMs);
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(urlStr).openConnection();
+            c.setRequestMethod("GET");
+            c.setConnectTimeout(t);
+            c.setReadTimeout(t);
+            c.setRequestProperty("User-Agent", USER_AGENT);
+            c.setRequestProperty("Range", "bytes=" + from + "-" + to);
+            int code = c.getResponseCode();
+            if (code == 404 || code == 403) return -1;
+            if (code >= 400) throw new IOException("HTTP " + code);
+            if (code != 206) throw new IOException("Server tidak mendukung unduhan sebagian.");
+            long written = 0;
+            try (InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[32768];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                    written += n;
+                    if (progress != null) progress.onBytes(written);
+                    if (System.currentTimeMillis() > deadlineMs) {
+                        throw new IOException("Waktu unduhan habis.");
+                    }
+                }
+            }
+            return written;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    /** Timeout koneksi/baca yang tidak melewati sisa waktu sampai tenggat. */
+    static int boundedTimeout(int timeoutMs, long deadlineMs) throws IOException {
+        long left = deadlineMs - System.currentTimeMillis();
+        if (left <= 0) throw new IOException("Waktu unduhan habis.");
+        return (int) Math.max(1000, Math.min(timeoutMs, left));
     }
 
     /**

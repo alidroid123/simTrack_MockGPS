@@ -27,7 +27,7 @@ import java.util.zip.Inflater;
  * prediktor floating-point (TIFF predictor 3). Yang diunduh hanya header dan
  * ubin internal yang benar-benar dilewati (HTTP Range, ~1-3 MB per ubin);
  * ubin mentah disimpan di cache disk supaya rute di area yang sama tidak
- * mengunduh ulang.
+ * mengunduh ulang. Unduhan yang terputus dilanjutkan, bukan diulang.
  *
  * Catatan: Copernicus adalah DSM (permukaan, termasuk atap & tajuk pohon) -
  * di tengah kota atau hutan lebat nilainya bisa sedikit di atas tanah.
@@ -67,18 +67,32 @@ public final class CopernicusDem {
                 }
             };
 
+    /** Kemajuan unduhan ubin: byte ubin yang sudah ada / ukuran ubin. */
+    public interface Progress { void onDownload(long doneBytes, long totalBytes); }
+
     private CopernicusDem() {}
 
     /**
      * Elevasi (meter di atas EGM2008) dengan interpolasi bilinear, atau NaN
      * bila titik ada di laut (ubinnya memang tidak diterbitkan).
      */
-    public static synchronized double elevation(double lat, double lon) throws IOException {
+    public static double elevation(double lat, double lon) throws IOException {
+        return elevation(lat, lon, Long.MAX_VALUE, null);
+    }
+
+    /**
+     * Seperti {@link #elevation(double, double)} tapi setiap unduhan dibatasi
+     * tenggat absolut {@code deadlineMs}; lewat dari itu -> IOException.
+     * Ubin yang sempat terunduh sebagian disimpan dan dilanjutkan di
+     * pemanggilan berikutnya.
+     */
+    public static synchronized double elevation(double lat, double lon, long deadlineMs,
+                                                Progress progress) throws IOException {
         String name = fileName(lat, lon);
         if (missing.contains(name)) return Double.NaN;
         Header h = headers.get(name);
         if (h == null) {
-            h = readHeader(name);
+            h = readHeader(name, deadlineMs);
             if (h == null) { missing.add(name); return Double.NaN; }
             headers.put(name, h);
         }
@@ -90,8 +104,10 @@ public final class CopernicusDem {
         int x0 = (int) Math.floor(fx), y0 = (int) Math.floor(fy);
         int x1 = Math.min(h.width - 1, x0 + 1), y1 = Math.min(h.height - 1, y0 + 1);
         double tx = fx - x0, ty = fy - y0;
-        double a = pixel(name, h, x0, y0), b = pixel(name, h, x1, y0);
-        double c = pixel(name, h, x0, y1), d = pixel(name, h, x1, y1);
+        double a = pixel(name, h, x0, y0, deadlineMs, progress);
+        double b = pixel(name, h, x1, y0, deadlineMs, progress);
+        double c = pixel(name, h, x0, y1, deadlineMs, progress);
+        double d = pixel(name, h, x1, y1, deadlineMs, progress);
         return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
     }
 
@@ -104,30 +120,60 @@ public final class CopernicusDem {
 
     // ------------------------------------------------------------ piksel
 
-    private static double pixel(String name, Header h, int x, int y) throws IOException {
+    private static double pixel(String name, Header h, int x, int y, long deadlineMs,
+                                Progress progress) throws IOException {
         int tx = x / h.tileW, ty = y / h.tileH;
         int idx = ty * h.tilesAcross + tx;
         String key = name + "#" + idx;
         float[] tile = decoded.get(key);
         if (tile == null) {
-            tile = decodeTile(h, loadTileBytes(name, h, idx));
+            tile = decodeTile(h, loadTileBytes(name, h, idx, deadlineMs, progress));
             decoded.put(key, tile);
         }
         float v = tile[(y - ty * h.tileH) * h.tileW + (x - tx * h.tileW)];
         return Float.isNaN(v) || v < -1000 ? 0 : v;
     }
 
-    private static byte[] loadTileBytes(String name, Header h, int idx) throws IOException {
-        File cached = cacheDir != null ? new File(cacheDir, name + "_" + idx + ".bin") : null;
-        if (cached != null && cached.length() == h.counts[idx]) return readFile(cached);
-        byte[] raw = Http.getRange(BASE + name + "/" + name + ".tif",
-                h.offsets[idx], h.offsets[idx] + h.counts[idx] - 1, TIMEOUT_MS);
-        if (raw == null || raw.length != h.counts[idx]) throw new IOException("Ubin DEM tidak lengkap.");
-        if (cached != null) {
-            try (FileOutputStream out = new FileOutputStream(cached)) { out.write(raw); }
-            catch (IOException ignored) { /* cache opsional */ }
+    /**
+     * Bytes terkompresi satu ubin internal (~1-3 MB). Dengan cache disk,
+     * unduhan ditulis ke berkas .part dan DILANJUTKAN dari byte terakhir pada
+     * pemanggilan berikutnya bila terputus atau tenggat habis - di koneksi
+     * lambat satu ubin bisa butuh beberapa percobaan.
+     */
+    private static byte[] loadTileBytes(String name, Header h, int idx, long deadlineMs,
+                                        Progress progress) throws IOException {
+        long size = h.counts[idx];
+        long start = h.offsets[idx];
+        String url = BASE + name + "/" + name + ".tif";
+        if (cacheDir == null) {
+            ByteArrayOutputStream mem = new ByteArrayOutputStream((int) size);
+            long n = Http.getRangeTo(url, start, start + size - 1, mem, TIMEOUT_MS, deadlineMs,
+                    progress == null ? null : got -> progress.onDownload(got, size));
+            if (n != size) throw new IOException("Ubin DEM tidak lengkap.");
+            return mem.toByteArray();
         }
-        return raw;
+        File done = new File(cacheDir, name + "_" + idx + ".bin");
+        if (done.length() == size) return readFile(done);
+        File part = new File(cacheDir, name + "_" + idx + ".part");
+        long have = part.length();
+        if (have > size) {
+            //noinspection ResultOfMethodCallIgnored
+            part.delete();
+            have = 0;
+        }
+        if (have < size) {
+            final long base = have;
+            if (progress != null) progress.onDownload(base, size);
+            long n;
+            try (FileOutputStream out = new FileOutputStream(part, true)) {
+                n = Http.getRangeTo(url, start + base, start + size - 1, out, TIMEOUT_MS, deadlineMs,
+                        progress == null ? null : got -> progress.onDownload(base + got, size));
+            }
+            if (n < 0) throw new IOException("Ubin DEM tidak ditemukan.");
+        }
+        if (part.length() != size) throw new IOException("Ubin DEM tidak lengkap.");
+        if (!part.renameTo(done)) return readFile(part);
+        return readFile(done);
     }
 
     /** Deflate -> buang prediktor -> float32. */
@@ -181,11 +227,11 @@ public final class CopernicusDem {
     // ------------------------------------------------------------ header
 
     /** @return null bila berkasnya tidak ada (ubin laut). */
-    private static Header readHeader(String name) throws IOException {
+    private static Header readHeader(String name, long deadlineMs) throws IOException {
         String url = BASE + name + "/" + name + ".tif";
-        byte[] b = Http.getRange(url, 0, 32767, TIMEOUT_MS);
+        byte[] b = Http.getRange(url, 0, 32767, TIMEOUT_MS, deadlineMs);
         if (b == null) return null;
-        Tiff t = new Tiff(b, url);
+        Tiff t = new Tiff(b, url, deadlineMs);
         if (t.u16(0) != 0x4949 && t.u16(0) != 0x4D4D) throw new IOException("Bukan GeoTIFF.");
         Header h = new Header();
         h.little = t.little;
@@ -237,10 +283,12 @@ public final class CopernicusDem {
         final byte[] b;
         final boolean little;
         final String url;
+        final long deadlineMs;
 
-        Tiff(byte[] b, String url) {
+        Tiff(byte[] b, String url, long deadlineMs) {
             this.b = b;
             this.url = url;
+            this.deadlineMs = deadlineMs;
             this.little = b.length > 1 && b[0] == 'I';
         }
 
@@ -274,7 +322,7 @@ public final class CopernicusDem {
                 System.arraycopy(b, (int) off, out, 0, bytes);
                 return out;
             }
-            byte[] more = Http.getRange(url, off, off + bytes - 1, TIMEOUT_MS);
+            byte[] more = Http.getRange(url, off, off + bytes - 1, TIMEOUT_MS, deadlineMs);
             if (more == null || more.length < bytes) throw new IOException("Header GeoTIFF terpotong.");
             return more;
         }

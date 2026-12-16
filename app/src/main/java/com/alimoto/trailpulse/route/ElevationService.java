@@ -32,7 +32,16 @@ public class ElevationService {
     private static final int BATCH = 100;
     private static final String OPEN_TOPO = "https://api.opentopodata.org/v1/srtm30m,mapzen";
     private static final String OPEN_METEO = "https://api.open-meteo.com/v1/elevation";
-    private static final int TIMEOUT_MS = 20000;
+    private static final int TIMEOUT_MS = 15000;
+    /**
+     * Batas waktu TOTAL langkah Copernicus. Satu ubin internal ~3 MB, dan
+     * S3 us-west dari Indonesia kadang cuma ~7 KB/dtk - tanpa batas ini
+     * langkah pertama bisa berjalan belasan menit dan cadangan (yang menjawab
+     * dalam ~1 dtk) tidak pernah dicoba. Lewat batas -> pindah ke SRTM 30 m;
+     * unduhan ubin yang sudah setengah jalan disimpan dan dilanjutkan di
+     * percobaan berikutnya.
+     */
+    private static final long COPERNICUS_BUDGET_MS = 20000;
     /** jarak antar titik geometri setelah dipadatkan (untuk GLO-30) */
     private static final double DENSE_SPACING_M = 20;
     private static long lastOpenTopoCallMs = 0;
@@ -42,6 +51,26 @@ public class ElevationService {
 
     public String getSource() { return source; }
 
+    /** Pesan status singkat selama {@link #resolve} berjalan (dipanggil dari thread latar). */
+    public interface StatusListener { void onStatus(String message); }
+
+    private StatusListener listener;
+
+    public ElevationService setStatusListener(StatusListener l) {
+        this.listener = l;
+        return this;
+    }
+
+    private long lastStatusMs = 0;
+
+    private void status(String msg, boolean throttle) {
+        if (listener == null) return;
+        long now = System.currentTimeMillis();
+        if (throttle && now - lastStatusMs < 300) return;
+        lastStatusMs = now;
+        listener.onStatus(msg);
+    }
+
     /**
      * Isi elevasi seluruh geometri rute dari sumber paling akurat yang
      * berhasil dihubungi. Gagal semua -> IOException (elevasi lama tetap).
@@ -50,16 +79,19 @@ public class ElevationService {
         if (route == null || route.geometry.size() < 2) return;
         IOException last = null;
         try {
-            resolveCopernicus30(route);
+            status("Mengambil elevasi asli (Copernicus 30 m)...", false);
+            resolveCopernicus30(route, System.currentTimeMillis() + COPERNICUS_BUDGET_MS);
             source = "Copernicus GLO-30 (30 m)";
             return;
         } catch (IOException e) { last = e; }
         try {
+            status("Copernicus lambat/gagal (" + last.getMessage() + ").\nMencoba SRTM 30 m (OpenTopoData)...", false);
             resolveSampled(route, true);
             source = "SRTM 30 m (OpenTopoData)";
             return;
         } catch (IOException e) { last = e; }
         try {
+            status("SRTM gagal (" + last.getMessage() + ").\nMencoba Copernicus 90 m (Open-Meteo)...", false);
             resolveSampled(route, false);
             source = "Copernicus GLO-90 (Open-Meteo)";
             return;
@@ -69,12 +101,15 @@ public class ElevationService {
 
     // -------------------------------------------------- 1. Copernicus GLO-30
 
-    private void resolveCopernicus30(Route route) throws IOException {
+    private void resolveCopernicus30(Route route, long deadlineMs) throws IOException {
         List<RoutePoint> dense = densify(route.geometry, DENSE_SPACING_M);
         double[] ele = new double[dense.size()];
+        CopernicusDem.Progress progress = (done, total) -> status(String.format(Locale.US,
+                "Mengunduh data elevasi Copernicus 30 m: %.1f / %.1f MB...",
+                done / 1048576.0, total / 1048576.0), true);
         for (int i = 0; i < dense.size(); i++) {
             RoutePoint p = dense.get(i);
-            double e = CopernicusDem.elevation(p.lat, p.lon);
+            double e = CopernicusDem.elevation(p.lat, p.lon, deadlineMs, progress);
             ele[i] = Double.isNaN(e) ? 0 : e;            // ubin laut tidak diterbitkan
         }
         // Simpan ke salinan dulu: kalau ada yang gagal di tengah, rute asli utuh.
