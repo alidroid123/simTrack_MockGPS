@@ -267,13 +267,14 @@ public class SimulationService extends Service implements SimSession.Listener {
 
         startForeground(NOTIF_ID, buildNotification("Simulasi berjalan", null));
 
-        // Sink hanya dinyalakan kalau memang belum aktif. Memanggil
+        // Hanya sink yang belum aktif yang dinyalakan. Memanggil
         // startEnabled() lagi saat melanjutkan sesi yang dijeda berarti
         // provider lokasi tiruan dilepas-daftar sesaat, dan celah itulah yang
         // terbaca sebagai "GPS asli muncul lagi" oleh aplikasi yang merekam.
-        if (!SystemSinks.get().anyActive()) {
-            sinkStatus = SystemSinks.get().startEnabled(this);
-        }
+        // Tapi pengecekannya per sink: lokasi tiruan yang masih menyala dari
+        // sesi sebelumnya tidak boleh membuat siaran BLE HR ikut terlewat.
+        String started = SystemSinks.get().startMissing(this);
+        if (!started.isEmpty()) sinkStatus = started;
         // Isi posisi tiruan sejak detik ini juga. Sampel sungguhan baru tiba
         // pada tick pertama, dan jendela kosong sebelum itu adalah salah satu
         // celah di mana aplikasi lain masih membaca fix GPS asli.

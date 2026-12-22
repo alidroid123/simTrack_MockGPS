@@ -17,11 +17,16 @@ import android.bluetooth.le.AdvertiseSettings;
 import android.bluetooth.le.BluetoothLeAdvertiser;
 import android.content.Context;
 import android.os.Build;
+import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.ParcelUuid;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -70,11 +75,47 @@ public class HeartRateGattServer {
     private BluetoothLeAdvertiser advertiser;
     private AdvertiseCallback advertiseCallback;
 
+    /** Interval kirim, seperti chest strap sungguhan: ~1 paket per detik. */
+    private static final long NOTIFY_PERIOD_MS = 1000;
+    /** Batas panjang nama di scan response: 31 byte - 2 byte header AD. */
+    private static final int MAX_SCAN_RESPONSE_NAME_BYTES = 29;
+
     private final CopyOnWriteArrayList<BluetoothDevice> subscribers = new CopyOnWriteArrayList<>();
-    private boolean running;
-    private String lastError = "";
+    /**
+     * Alamat yang pernah menyalakan notifikasi. Strap sungguhan mengingat CCCD
+     * perangkat yang terpasang (bonded), jadi banyak aplikasi/jam tidak
+     * menulis ulang CCCD saat tersambung kembali - mereka langsung menunggu
+     * paket. GATT server Android tidak menyimpannya, sehingga tanpa daftar ini
+     * klien yang tersambung ulang tidak pernah menerima BPM lagi.
+     */
+    private final Set<String> optedIn = ConcurrentHashMap.newKeySet();
+    /** volatile: diubah juga dari callback Binder (AdvertiseCallback). */
+    private volatile boolean running;
+    private volatile String lastError = "";
     private int notifyCount;
-    private int lastBpm;
+    private volatile int lastBpm;
+    private BluetoothAdapter adapter;
+
+    /**
+     * Pengirim berirama sendiri, terlepas dari ticker simulasi. Dulu paket
+     * hanya dikirim saat ada sampel baru, akibatnya:
+     *  - saat simulasi dijeda/selesai aliran berhenti total, dan aplikasi
+     *    penerima menganggap sensor lepas (BPM hilang / "--");
+     *  - pada pemutaran dipercepat paket membanjiri antrean BLE dan sebagian
+     *    ditolak stack ("busy");
+     *  - laju sampel di bawah 1 Hz membuat jeda beberapa detik tanpa paket.
+     * Sekarang setBpm() hanya memperbarui nilai, dan pompa ini mengirim nilai
+     * terbaru tiap detik - persis perilaku strap.
+     */
+    private HandlerThread pumpThread;
+    private Handler pump;
+    private final Runnable pumpTick = new Runnable() {
+        @Override public void run() {
+            pumpOnce();
+            Handler h = pump;
+            if (h != null) h.postDelayed(this, NOTIFY_PERIOD_MS);
+        }
+    };
 
     public boolean isRunning() { return running; }
     public String getLastError() { return lastError; }
@@ -94,7 +135,7 @@ public class HeartRateGattServer {
                 .getSystemService(Context.BLUETOOTH_SERVICE);
         if (bm == null) { lastError = "BluetoothManager tidak tersedia."; return false; }
 
-        BluetoothAdapter adapter = bm.getAdapter();
+        adapter = bm.getAdapter();
         if (adapter == null) { lastError = "Perangkat tidak punya Bluetooth."; return false; }
         if (!adapter.isEnabled()) { lastError = "Bluetooth mati. Nyalakan dulu."; return false; }
         if (!adapter.isMultipleAdvertisementSupported()) {
@@ -111,9 +152,13 @@ public class HeartRateGattServer {
         if (gattServer == null) { lastError = "Gagal membuka GATT server."; return false; }
 
         if (!addServices()) return false;
-        if (!startAdvertising(adapter)) return false;
-
         running = true;
+        if (!startAdvertising(adapter)) { running = false; return false; }
+
+        pumpThread = new HandlerThread("ble-hr-pump");
+        pumpThread.start();
+        pump = new Handler(pumpThread.getLooper());
+        pump.postDelayed(pumpTick, NOTIFY_PERIOD_MS);
         return true;
     }
 
@@ -184,12 +229,18 @@ public class HeartRateGattServer {
                 .setIncludeTxPowerLevel(true)
                 .addServiceUuid(new ParcelUuid(SERVICE_HEART_RATE))
                 .build();
+        // Nama HP yang panjang (mis. "Galaxy A54 5G milik ...") melebihi 31
+        // byte scan response dan membuat SELURUH siaran gagal dengan
+        // ADVERTISE_FAILED_DATA_TOO_LARGE - BPM tidak pernah keluar, tergantung
+        // nama perangkatnya. Nama hanya disertakan kalau muat.
         AdvertiseData scanResponse = new AdvertiseData.Builder()
-                .setIncludeDeviceName(true)
+                .setIncludeDeviceName(nameFits(adapter))
                 .build();
 
         advertiseCallback = new AdvertiseCallback() {
             @Override public void onStartFailure(int errorCode) {
+                // Kode 3 = siaran yang sama sudah berjalan: bukan kegagalan.
+                if (errorCode == ADVERTISE_FAILED_ALREADY_STARTED) return;
                 lastError = "Gagal menyiarkan (kode " + errorCode + ").";
                 running = false;
             }
@@ -203,12 +254,44 @@ public class HeartRateGattServer {
         }
     }
 
+    @SuppressLint("MissingPermission")
+    private static boolean nameFits(BluetoothAdapter adapter) {
+        try {
+            String name = adapter.getName();
+            return name != null && !name.isEmpty()
+                    && name.getBytes(StandardCharsets.UTF_8).length <= MAX_SCAN_RESPONSE_NAME_BYTES;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     // ------------------------------------------------------------------- push
 
-    /** Kirim nilai BPM terbaru ke semua pelanggan. */
+    /**
+     * Perbarui nilai BPM terbaru. Pengiriman ke pelanggan dilakukan pompa
+     * berirama 1 Hz (lihat {@link #pumpTick}), bukan di sini.
+     */
+    public void setBpm(int bpm) {
+        if (bpm > 0) lastBpm = bpm;
+    }
+
+    private synchronized void pumpOnce() {
+        if (!running) return;
+        // Bluetooth dimatikan di tengah sesi: GATT server ikut mati diam-diam.
+        // Tandai berhenti supaya SystemSinks bisa menyalakannya lagi.
+        try {
+            if (adapter != null && !adapter.isEnabled()) {
+                lastError = "Bluetooth dimatikan saat menyiarkan.";
+                running = false;
+                return;
+            }
+        } catch (Exception ignored) { }
+        if (lastBpm > 0) sendToSubscribers(lastBpm);
+    }
+
+    /** Kirim satu paket ke semua pelanggan. */
     @SuppressLint("MissingPermission")
-    public synchronized void setBpm(int bpm) {
-        lastBpm = bpm;
+    private synchronized void sendToSubscribers(int bpm) {
         if (!running || gattServer == null || hrChar == null || subscribers.isEmpty()) return;
 
         byte[] value = HeartRateMeasurement.encode(bpm);
@@ -240,6 +323,13 @@ public class HeartRateGattServer {
         public void onConnectionStateChange(BluetoothDevice device, int status, int newState) {
             if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 subscribers.remove(device);
+            } else if (newState == BluetoothProfile.STATE_CONNECTED) {
+                // Pulihkan langganan klien yang pernah menyalakan notifikasi -
+                // setara CCCD yang diingat strap untuk perangkat terpasang.
+                String addr = address(device);
+                if (addr != null && optedIn.contains(addr) && !subscribers.contains(device)) {
+                    subscribers.add(device);
+                }
             }
         }
 
@@ -251,10 +341,13 @@ public class HeartRateGattServer {
                                              int offset, byte[] value) {
             if (DESC_CCCD.equals(descriptor.getUuid())) {
                 boolean enable = value != null && value.length > 0 && (value[0] & 0x01) != 0;
+                String addr = address(device);
                 if (enable) {
                     if (!subscribers.contains(device)) subscribers.add(device);
+                    if (addr != null) optedIn.add(addr);
                 } else {
                     subscribers.remove(device);
+                    if (addr != null) optedIn.remove(addr);
                 }
             }
             if (responseNeeded) {
@@ -262,6 +355,12 @@ public class HeartRateGattServer {
                     gattServer.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS,
                             offset, value);
                 } catch (SecurityException ignored) { }
+            }
+            // Pelanggan baru langsung dapat nilai terkini, tanpa menunggu
+            // giliran pompa berikutnya.
+            Handler h = pump;
+            if (h != null && DESC_CCCD.equals(descriptor.getUuid())) {
+                h.postDelayed(() -> { if (lastBpm > 0) sendToSubscribers(lastBpm); }, 150);
             }
         }
 
@@ -303,6 +402,10 @@ public class HeartRateGattServer {
 
     @SuppressLint("MissingPermission")
     public synchronized void stop() {
+        if (pump != null) pump.removeCallbacksAndMessages(null);
+        if (pumpThread != null) pumpThread.quitSafely();
+        pump = null;
+        pumpThread = null;
         try {
             if (advertiser != null && advertiseCallback != null) {
                 advertiser.stopAdvertising(advertiseCallback);
@@ -320,6 +423,10 @@ public class HeartRateGattServer {
         hrChar = null;
         subscribers.clear();
         running = false;
+    }
+
+    private static String address(BluetoothDevice d) {
+        try { return d.getAddress(); } catch (Exception e) { return null; }
     }
 
     /** Daftar alamat pelanggan, untuk ditampilkan di layar diagnostik. */

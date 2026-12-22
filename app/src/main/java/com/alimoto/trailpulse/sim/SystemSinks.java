@@ -46,6 +46,13 @@ public class SystemSinks {
      */
     private boolean mockStandaloneActive;
 
+    /** Siaran BLE HR sedang diminta (dinyalakan lewat start*, belum stopAll). */
+    private volatile boolean bleWanted;
+    private Context appCtx;
+    private long lastBleRetryMs;
+    /** Jeda antar percobaan menyalakan ulang siaran BLE yang mati. */
+    private static final long BLE_RETRY_MS = 15_000;
+
     private SystemSinks() {}
 
     public MockLocationInjector location() { return location; }
@@ -71,15 +78,51 @@ public class SystemSinks {
                     : "Lokasi tiruan GAGAL: " + location.getLastError() + " ");
         }
 
-        if (prefs.bleHeartRateEnabled()) {
-            applyBleName(ctx, prefs.bleDeviceName());
-            boolean ok = heartRate.start(ctx);
-            sb.append(ok
-                    ? "Peripheral BLE HR menyiarkan. "
-                    : "BLE HR GAGAL: " + heartRate.getLastError() + " ");
-        }
+        if (prefs.bleHeartRateEnabled()) startBle(ctx, prefs, sb);
 
         return sb.length() == 0 ? "Tidak ada sink sistem yang diaktifkan." : sb.toString().trim();
+    }
+
+    /**
+     * Seperti {@link #startEnabled}, tetapi hanya menyalakan sink yang diaktifkan
+     * dan BELUM berjalan; yang sudah aktif tidak disentuh.
+     *
+     * Dulu service memanggil startEnabled() hanya bila tidak ada sink sama
+     * sekali yang aktif. Karena lokasi tiruan sengaja dibiarkan menyala
+     * sesudah simulasi selesai, sesi berikutnya (mis. workout setelah lari)
+     * melewati penyalaan BLE seluruhnya - BPM tidak pernah disiarkan.
+     * Lokasi tiruan yang sudah aktif tetap tidak di-restart supaya tidak ada
+     * celah GPS asli.
+     */
+    public String startMissing(Context ctx) {
+        AppPrefs prefs = new AppPrefs(ctx);
+        StringBuilder sb = new StringBuilder();
+        if (prefs.mockLocationEnabled() && !location.isActive()) {
+            boolean ok = location.start(ctx);
+            sb.append(ok
+                    ? "Lokasi tiruan aktif pada " + location.getActiveProviders() + ". "
+                    : "Lokasi tiruan GAGAL: " + location.getLastError() + " ");
+        }
+        if (prefs.bleHeartRateEnabled()) {
+            if (heartRate.isRunning()) {
+                bleWanted = true;
+                appCtx = ctx.getApplicationContext();
+            } else {
+                startBle(ctx, prefs, sb);
+            }
+        }
+        return sb.toString().trim();
+    }
+
+    private void startBle(Context ctx, AppPrefs prefs, StringBuilder sb) {
+        appCtx = ctx.getApplicationContext();
+        bleWanted = true;
+        lastBleRetryMs = android.os.SystemClock.elapsedRealtime();
+        applyBleName(ctx, prefs.bleDeviceName());
+        boolean ok = heartRate.start(ctx);
+        sb.append(ok
+                ? "Peripheral BLE HR menyiarkan. "
+                : "BLE HR GAGAL: " + heartRate.getLastError() + " ");
     }
 
     /**
@@ -106,9 +149,25 @@ public class SystemSinks {
         if (s == null) return;
         location.push(s);
         heartRate.setBpm(s.heartRate);
+        healBle();
+    }
+
+    /**
+     * Siaran BLE bisa mati diam-diam di tengah sesi: iklan ditolak stack
+     * (kode galat asinkron), Bluetooth sempat dimatikan, dsb. Selama pengguna
+     * masih memintanya, coba nyalakan lagi berkala alih-alih membiarkan BPM
+     * hilang sampai sesi berakhir.
+     */
+    private void healBle() {
+        if (!bleWanted || heartRate.isRunning() || appCtx == null) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - lastBleRetryMs < BLE_RETRY_MS) return;
+        lastBleRetryMs = now;
+        heartRate.start(appCtx);
     }
 
     public void stopAll() {
+        bleWanted = false;
         location.stop();
         heartRate.stop();
     }
