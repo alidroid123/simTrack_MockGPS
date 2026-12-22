@@ -47,17 +47,27 @@ public class WorkoutSimulator implements Simulator {
         /** pengali beban blok kerja ini - tiap interval sedikit lebih/kurang
          *  dari target, seperti orang sungguhan */
         final double load;
+        /** detik (dari awal set) saat tiap repetisi selesai; null = merata */
+        final double[] repEnds;
 
         Segment(int phase, double start, double dur, int block, int repeat) {
-            this(phase, start, dur, block, repeat, 0, 1.0);
+            this(phase, start, dur, block, repeat, 0, 1.0, null);
         }
 
         Segment(int phase, double start, double dur, int block, int repeat, int reps, double load) {
-            this.phase = phase; this.start = start; this.dur = dur;
-            this.block = block; this.repeat = repeat; this.reps = reps; this.load = load;
+            this(phase, start, dur, block, repeat, reps, load, null);
         }
 
-        Segment withDuration(double d) { return new Segment(phase, start, d, block, repeat, reps, load); }
+        Segment(int phase, double start, double dur, int block, int repeat, int reps, double load,
+                double[] repEnds) {
+            this.phase = phase; this.start = start; this.dur = dur;
+            this.block = block; this.repeat = repeat; this.reps = reps; this.load = load;
+            this.repEnds = repEnds;
+        }
+
+        Segment withDuration(double d) {
+            return new Segment(phase, start, d, block, repeat, reps, load, repEnds);
+        }
 
         double end() { return start + dur; }
     }
@@ -149,14 +159,120 @@ public class WorkoutSimulator implements Simulator {
         return Math.max(30, sec + jitter);
     }
 
-    /** Repetisi satu set: sekitar target; set terakhir kadang kurang karena lelah. */
+    /**
+     * Repetisi satu set. Dengan beban sama, jumlah repetisi turun dari set ke
+     * set, dan seberapa cepat turunnya bergantung pada lama istirahat:
+     * istirahat ~1 menit -> turun sejak set ke-2; 2-3 menit -> baru sejak set
+     * ke-3; >= 3-5 menit -> hampir terjaga (Miranda dkk. 2007; Ratamess dkk.
+     * 2007; Willardson & Burkett 2005). Kebanyakan orang tidak berlatih
+     * sampai gagal (menyisakan 1-3 repetisi), jadi penurunannya lebih landai
+     * daripada di studi-studi itu.
+     */
     private int setReps(Rng j, int r, int nr) {
         int base = Math.max(1, w.reps);
         if (base <= 3) return base;                     // set berat: target dipegang
-        int d = (int) Math.round(j.gaussian() * 0.6);
-        if (nr >= 3 && r == nr && j.chance(0.40)) d -= 1;
-        if (r == 1 && j.chance(0.15)) d += 1;
-        return Math.max(Math.max(1, base - 3), Math.min(base + 2, base + d));
+        int rest = Math.max(0, w.restSec);
+        int startDrop = rest < 75 ? 2 : rest < 150 ? 3 : 4;
+        double perSet = rest < 75 ? 0.9 : rest < 150 ? 0.5 : 0.25;
+        double drop = r >= startDrop ? perSet * (r - startDrop + 1) * 0.6 : 0;
+        double d = j.gaussian() * 0.55 - drop;
+        if (r == 1 && j.chance(0.15)) d += 1;          // set pertama masih segar
+        int reps = (int) Math.round(base + d);
+        return Math.max(Math.max(1, base - 4), Math.min(base + 2, reps));
+    }
+
+    /**
+     * Seberapa patuh jenis latihan ini pada timer: 1 = mengikuti bunyi
+     * timer/bel (Tabata, HIIT, ronde tinju), 0 = sepenuhnya menurut rasa
+     * (angkat beban, kalistenik). Menentukan seberapa lebar istirahat
+     * menyimpang dari angka yang dipilih pengguna.
+     */
+    private double timerDiscipline() {
+        if (kind.isStrength()) return 0.15;
+        switch (kind) {
+            case TABATA:    return 0.95;
+            case HIIT:      return 0.85;
+            case BOXING:    return 0.85;
+            case CIRCUIT:   return 0.55;
+            case JUMP_ROPE: return 0.50;
+            default:        return kind.isMachine() ? 0.70 : 0.55;
+        }
+    }
+
+    /** Kebiasaan sesi ini (diacak sekali per sesi): ada hari orang
+     *  beristirahat lebih lama/singkat, atau bergerak lebih cepat/lambat. */
+    private double sessionRestBias = 1, sessionTempo = 1;
+
+    /**
+     * Lama satu istirahat (detik) dari angka pengguna, dialamikan.
+     *
+     * Dasar:
+     *  - Istirahat yang ditentukan sendiri lebih lama dan lebih lebar
+     *    sebarannya daripada yang ditetapkan: 3,7 +- 1,2 mnt vs 2,4 mnt
+     *    (latihan tungkai), 51 +- 15 dtk vs 30 dtk (interval lari). Sebaran
+     *    ini condong ke kanan - log-normal, bukan normal.
+     *  - Istirahat merambat naik dari set ke set seiring lelah menumpuk
+     *    (Ibbott dkk. 2019: set 3-5 squat 5RM lebih lama dari set 1).
+     *  - Sesekali jeda molor jauh: minum, cek HP, ngobrol, menunggu alat;
+     *    jauh lebih sering saat ganti gerakan/alat.
+     *  - Sesi bertimer mengikuti bunyi timer, hanya telat reaksi 0-2 dtk.
+     *
+     * @param setIdx  urutan istirahat dalam blok (1 = sesudah set pertama)
+     * @param hard    0..1, seberapa berat set sebelumnya (dekat gagal)
+     * @param block   jeda antar blok / ganti gerakan
+     */
+    private double naturalRest(Rng j, double nominal, int setIdx, double hard, boolean block) {
+        double p = timerDiscipline(), self = 1 - p;
+        double median = (1 + self * 0.28) * Math.pow(sessionRestBias, self);
+        median *= 1 + self * 0.055 * Math.max(0, setIdx - 1);     // lelah menumpuk
+        median *= 1 + self * 0.12 * Physiology.clamp(hard, 0, 1);  // set barusan berat
+        if (block) median *= 1 + self * 0.10;                      // pindah alat / ganti beban
+        double sigma = 0.035 + self * 0.21;
+        double z = Physiology.clamp(j.gaussian(), -2.4, 2.6);
+        double sec = nominal * median * Math.exp(z * sigma);
+        // jeda terdistraksi - hanya bila tidak terikat timer; sesi bertimer
+        // (Tabata, HIIT) jalan terus mengikuti bunyi berikutnya
+        double loose = Physiology.clamp((self - 0.3) / 0.7, 0, 1);
+        double distract = loose * (block ? 0.30 : 0.10);
+        if (j.chance(distract)) sec += j.range(8, 18 + nominal * 0.45 + (block ? 50 : 0));
+        // reaksi terhadap bunyi timer / bersiap kembali ke posisi
+        sec += j.range(0, 0.6 + 1.4 * p);
+        // patuh timer: hampir tidak pernah lebih singkat dari timer
+        return Math.max(nominal * (0.80 + 0.17 * p), sec);
+    }
+
+    /**
+     * Satu set beban/kalistenik dari repetisi ke repetisi.
+     *
+     *  - Persiapan sebelum repetisi pertama: ambil/angkat beban, atur
+     *    posisi, tarik napas; set pertama tiap gerakan lebih lama (atur alat).
+     *  - Repetisi melambat seiring lelah: kecepatan fase konsentrik turun
+     *    makin dekat ke gagal ("velocity loss", Sanchez-Medina & Gonzalez-
+     *    Badillo 2011), sementara fase eksentrik relatif tetap. Perlambatan
+     *    menumpuk di repetisi-repetisi terakhir.
+     *  - Repetisi akhir kadang diselingi tarikan napas di posisi atas.
+     *  - Sesudah repetisi terakhir: taruh beban.
+     *
+     * @return {durasi set, tingkat berat 0..1, waktu selesai rep 1..n}
+     */
+    private Object[] strengthSet(Rng j, int reps, int r, int nr) {
+        double tempo = Math.max(0.5, w.tempoSec) * sessionTempo
+                * Physiology.clamp(1 + j.gaussian() * 0.05, 0.85, 1.2);
+        double fatigue = nr > 1 ? (r - 1) / (double) (nr - 1) : 0.5;
+        double near = Physiology.clamp(0.35 + 0.40 * fatigue
+                + (w.restSec < 75 ? 0.12 : 0) + j.gaussian() * 0.08, 0.15, 1.0);
+        double t = j.range(1.5, 5.0) + (r == 1 ? j.range(1.5, 7.0) : 0);
+        double[] ends = new double[reps];
+        for (int i = 1; i <= reps; i++) {
+            double x = i / (double) reps;
+            double rd = tempo * (1 + near * 0.45 * x * x * x)
+                    * Physiology.clamp(1 + j.gaussian() * 0.06, 0.85, 1.2);
+            if (i > 1 && j.chance(near * 0.30 * x)) t += j.range(0.8, 3.0);
+            t += rd;
+            ends[i - 1] = t;
+        }
+        t += j.range(1.0, 3.5);
+        return new Object[]{t, near, ends};
     }
 
     // ------------------------------------------------------------- jadwal
@@ -168,6 +284,9 @@ public class WorkoutSimulator implements Simulator {
      * dan ada jeda beberapa detik sebelum tombol stop ditekan di akhir.
      */
     private void buildSchedule(Rng j) {
+        sessionRestBias = Math.exp(Physiology.clamp(j.gaussian(), -2, 2) * 0.10);
+        sessionTempo = Math.exp(Physiology.clamp(j.gaussian(), -2, 2) * 0.06);
+        double p = timerDiscipline();
         double t = 0;
         if (w.warmupMin > 0) {
             double d = fuzzMinutes(j, w.warmupMin, 0.12);
@@ -190,7 +309,7 @@ public class WorkoutSimulator implements Simulator {
                 schedule.add(new Segment(TrackSample.PHASE_WORK, t, set, b, 1, 0, load));
                 t += set;
                 if (b < nb && w.blockRestSec > 0) {
-                    double rest = w.blockRestSec * Physiology.clamp(1.03 + j.gaussian() * 0.10, 0.8, 1.35);
+                    double rest = naturalRest(j, w.blockRestSec, b, 0.5, true);
                     schedule.add(new Segment(TrackSample.PHASE_BLOCK_REST, t, rest, b, 1));
                     t += rest;
                 }
@@ -198,33 +317,40 @@ public class WorkoutSimulator implements Simulator {
         } else {
             int nb = Math.max(1, w.blocks), nr = Math.max(1, w.repeats);
             for (int b = 1; b <= nb; b++) {
+                double hard = 0.5;
                 for (int r = 1; r <= nr; r++) {
                     double work;
                     int reps = 0;
+                    double[] repEnds = null;
                     if (kind.isStrength()) {
                         reps = setReps(j, r, nr);
-                        double tempo = Math.max(0.5, w.tempoSec)
-                                * Physiology.clamp(1 + j.gaussian() * 0.07, 0.8, 1.25);
-                        work = reps * tempo + j.range(0.5, 3);     // + ambil/taruh beban
+                        Object[] set = strengthSet(j, reps, r, nr);
+                        work = (Double) set[0];
+                        hard = (Double) set[1];
+                        repEnds = (double[]) set[2];
                     } else {
-                        work = w.workSec * Physiology.clamp(1 + j.gaussian() * 0.025, 0.94, 1.06)
-                                + j.range(-0.6, 0.9);
+                        // Bertimer: hampir tepat (bunyi timer yang menutup interval).
+                        // Menurut rasa (circuit, alat): lebih lebar, dan interval
+                        // akhir di blok cenderung sedikit lebih pendek (lelah).
+                        double self = 1 - p;
+                        double fade = nr > 1 ? (r - 1) / (double) (nr - 1) : 0;
+                        double f = Math.exp(Physiology.clamp(j.gaussian(), -2.5, 2.5)
+                                * (0.012 + self * 0.07)) * (1 - self * 0.04 * fade);
+                        work = w.workSec * f + j.range(-0.6, 0.9);
+                        hard = 0.4 + 0.5 * fade;
                     }
                     work = Math.max(3, work);
                     double load = Physiology.clamp(1 + j.gaussian() * 0.035, 0.9, 1.1);
-                    schedule.add(new Segment(TrackSample.PHASE_WORK, t, work, b, r, reps, load));
+                    schedule.add(new Segment(TrackSample.PHASE_WORK, t, work, b, r, reps, load, repEnds));
                     t += work;
                     if (r < nr && w.restSec > 0) {
-                        // istirahat cenderung sedikit molor, tapi tetap dekat target
-                        double rest = w.restSec
-                                * Physiology.clamp(1.03 + j.gaussian() * 0.05, 0.92, 1.16);
+                        double rest = naturalRest(j, w.restSec, r, hard, false);
                         schedule.add(new Segment(TrackSample.PHASE_REST, t, rest, b, r));
                         t += rest;
                     }
                 }
                 if (b < nb && w.blockRestSec > 0) {
-                    double rest = w.blockRestSec
-                            * Physiology.clamp(1.04 + j.gaussian() * 0.07, 0.9, 1.2);
+                    double rest = naturalRest(j, w.blockRestSec, b, hard, true);
                     schedule.add(new Segment(TrackSample.PHASE_BLOCK_REST, t, rest, b, nr));
                     t += rest;
                 }
@@ -282,8 +408,10 @@ public class WorkoutSimulator implements Simulator {
                 // Latihan bertempo sendiri (beban, kalistenik) dan jeda antar
                 // ronde boleh molor lebih jauh. Jatahnya diacak per istirahat.
                 boolean selfPaced = kind.isStrength() || seg.phase == TrackSample.PHASE_BLOCK_REST;
-                extendAllowance = selfPaced ? seg.dur * rng.range(0.15, 0.45)
-                        : rng.chance(0.35) ? Math.min(seg.dur * 0.25, rng.range(1, 6)) : 0;
+                // Jadwal sudah membawa variasi alami; ini hanya tambahan
+                // kalau napas memang belum tenang.
+                extendAllowance = selfPaced ? seg.dur * rng.range(0.05, 0.25)
+                        : rng.chance(0.25) ? Math.min(seg.dur * 0.2, rng.range(1, 4)) : 0;
             }
             double target = Math.min(w.restIntensity, w.workIntensity) + 0.18;
             double over = hrModel.fractionHrr() - target;
@@ -388,7 +516,16 @@ public class WorkoutSimulator implements Simulator {
         if (kind.isStrength() && phase == TrackSample.PHASE_WORK && seg.reps > 0) {
             if (repsSegment != segIdx) { repsSegment = segIdx; repsInSet = 0; }
             double before = Math.floor(repsInSet);
-            repsInSet = Math.min(seg.reps, repsInSet + dt * seg.reps / Math.max(1, seg.dur - 1));
+            if (seg.repEnds != null) {
+                // repetisi dihitung saat benar-benar selesai (sudah termasuk
+                // persiapan & perlambatan karena lelah)
+                double into = t - seg.start;
+                int done = 0;
+                while (done < seg.repEnds.length && seg.repEnds[done] <= into) done++;
+                repsInSet = Math.max(repsInSet, done);
+            } else {
+                repsInSet = Math.min(seg.reps, repsInSet + dt * seg.reps / Math.max(1, seg.dur - 1));
+            }
             totalReps += (int) (Math.floor(repsInSet) - before);
         }
 
