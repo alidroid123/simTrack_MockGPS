@@ -103,6 +103,11 @@ public class MainActivity extends AppCompatActivity implements SimSession.Listen
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
+        // Label pembuat di berkas ekspor mengikuti versionName aplikasi.
+        try {
+            com.alimoto.trailpulse.model.SimulatedActivity.defaultGenerator = "TrailPulse/"
+                    + getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception ignored) { }
         // Jaring pengaman: MainActivity semestinya hanya dicapai lewat
         // LoginActivity sesudah login sukses. Kalau proses sempat mati dan
         // Android memulihkan Activity ini langsung dari recents tanpa

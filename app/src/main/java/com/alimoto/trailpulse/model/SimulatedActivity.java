@@ -10,8 +10,12 @@ public class SimulatedActivity implements Serializable {
     public Route route;
     public List<TrackSample> samples = new ArrayList<>();
     public ActivitySummary summary = new ActivitySummary();
+    /** Nilai awal {@link #generatorVersion}; diisi versi aplikasi saat start
+     *  (MainActivity) - kelas model ini tanpa dependensi Android. */
+    public static volatile String defaultGenerator = "TrailPulse";
+
     /** metadata provenance yang sengaja dibawa supaya backend bisa memfilter */
-    public String generatorVersion = "TrailPulse/1.0";
+    public String generatorVersion = defaultGenerator;
     public String integrityNote = "SYNTHETIC_DATA";
 
     /**
